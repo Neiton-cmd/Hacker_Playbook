@@ -4,35 +4,35 @@
 
 ## Table of Contents
 
-**➤ [[#EXAM DAY (BSCP) — read this first|EXAM DAY — read first]]** — first-30-min plan · vuln-by-stage map · time-saver tricks · gotchas · tools
+**➤ [EXAM DAY — read first](#exam-day-bscp--read-this-first)** — first-30-min plan · vuln-by-stage map · time-saver tricks · gotchas · tools
 
-**[[#Recon & Methodology|Recon & Methodology]]**
-- [[#Burp Suite Setup|Burp Setup]] · [[#Fingerprinting|Fingerprinting]] · [[#Attack Surface Mapping|Attack Surface Mapping]]
+**[Recon & Methodology](#recon--methodology)**
+- [Burp Setup](#burp-suite-setup) · [Fingerprinting](#fingerprinting) · [Attack Surface Mapping](#attack-surface-mapping)
 
-**[[#Injection|Injection]]**
-- [[#SQL Injection|SQL Injection]] — [[#Methodology — order of operations|Methodology]] · [[#Context Identification|Context]] · [[#Fingerprinting the DBMS|Fingerprinting]] · [[#Cheat Sheet — syntax by DBMS|Cheat Sheet]] · [[#UNION-based|UNION]] · [[#Examining the Database — metadata navigation|Examining the DB]] · [[#Error-based|Error-based]] · [[#Blind Boolean|Blind Boolean]] · [[#Time-based|Time-based]] · [[#Filter / WAF Bypass|WAF Bypass]] · [[#Stacked UPDATE — modify data (change admin password)|Stacked UPDATE]] · [[#OOB password exfiltration to Collaborator (Oracle, blind)|OOB Exfil]] · [[#PostgreSQL — what you can do with the DB|PostgreSQL Full]] · [[#ORDER BY / sort-parameter injection|ORDER BY]] · [[#SQLMap|SQLMap]] · [[#SQL Injection — Quick Decision Tree|Decision Tree]]
-- [[#XXE — XML External Entity|XXE]] — [[#File Read|File Read]] · [[#Blind XXE via OOB (Out-of-Band)|Blind OOB]] · [[#XInclude — when you cannot add a DOCTYPE|XInclude]] · [[#XXE via File Upload|File Upload]] · [[#WAF / Filter Bypass|WAF Bypass]]
-- [[#SSTI — Server-Side Template Injection|SSTI]]
-- [[#Command Injection|Command Injection]]
+**[Injection](#injection)**
+- [SQL Injection](#sql-injection) — [Methodology](#methodology--order-of-operations) · [Context](#context-identification) · [Fingerprinting](#fingerprinting-the-dbms) · [Cheat Sheet](#cheat-sheet--syntax-by-dbms) · [UNION](#union-based) · [Examining the DB](#examining-the-database--metadata-navigation) · [Error-based](#error-based) · [Blind Boolean](#blind-boolean) · [Time-based](#time-based) · [WAF Bypass](#filter--waf-bypass) · [Stacked UPDATE](#stacked-update--modify-data-change-admin-password) · [OOB Exfil](#oob-password-exfiltration-to-collaborator-oracle-blind) · [PostgreSQL Full](#postgresql--what-you-can-do-with-the-db) · [ORDER BY](#order-by--sort-parameter-injection) · [SQLMap](#sqlmap) · [Decision Tree](#sql-injection--quick-decision-tree)
+- [XXE](#xxe--xml-external-entity) — [File Read](#file-read) · [Blind OOB](#blind-xxe-via-oob-out-of-band) · [XInclude](#xinclude--when-you-cannot-add-a-doctype) · [File Upload](#xxe-via-file-upload) · [WAF Bypass](#waf--filter-bypass)
+- [SSTI](#ssti--server-side-template-injection)
+- [Command Injection](#command-injection)
 
-**[[#Broken Access Control|Broken Access Control]]**
-- [[#IDOR — Insecure Direct Object Reference|IDOR]] · [[#Privilege Escalation|Privilege Escalation]] · [[#Access Control Bypass Techniques|Access Control Bypass]] · [[#Authorization Matrix — Testing Template|Authorization Matrix]]
+**[Broken Access Control](#broken-access-control)**
+- [IDOR](#idor--insecure-direct-object-reference) · [Privilege Escalation](#privilege-escalation) · [Access Control Bypass](#access-control-bypass-techniques) · [Authorization Matrix](#authorization-matrix--testing-template)
 
-**[[#Authentication & Session|Authentication & Session]]**
-- [[#Authentication Bypass|Auth Bypass]] · [[#JWT Attacks|JWT]] · [[#OAuth Flaws|OAuth]] · [[#Password Reset Flaws|Password Reset]]
+**[Authentication & Session](#authentication--session)**
+- [Auth Bypass](#authentication-bypass) · [JWT](#jwt-attacks) · [OAuth](#oauth-flaws) · [Password Reset](#password-reset-flaws)
 
-**[[#Client-Side Attacks|Client-Side Attacks]]**
-- [[#XSS — Cross-Site Scripting|XSS]] · [[#Context breakout & filter-bypass recipes (from practice)|Breakout recipes]] · [[#Clickjacking|Clickjacking]] · [[#CORS Misconfiguration|CORS]] · [[#CSRF — Cross-Site Request Forgery|CSRF]] · [[#Prototype Pollution|Prototype Pollution]]
+**[Client-Side Attacks](#client-side-attacks)**
+- [XSS](#xss--cross-site-scripting) · [Breakout recipes](#context-breakout--filter-bypass-recipes-from-practice) · [Clickjacking](#clickjacking) · [CORS](#cors-misconfiguration) · [CSRF](#csrf--cross-site-request-forgery) · [Prototype Pollution](#prototype-pollution)
 
-**[[#Host Header Attacks|Host Header Attacks]]** · **[[#Web Cache Poisoning|Web Cache Poisoning]]**
+**[Host Header Attacks](#host-header-attacks)** · **[Web Cache Poisoning](#web-cache-poisoning)**
 
-**[[#Server-Side Attacks|Server-Side Attacks]]**
-- [[#SSRF — Server-Side Request Forgery|SSRF]] · [[#Path Traversal / Directory Traversal|Path Traversal]] · [[#File Upload Abuse|File Upload]] · [[#Insecure Deserialization|Deserialization]] — [[#Mental Model — three independent levels of control|Mental Model]] · [[#Magic Methods — the engine|Magic Methods]] · [[#Detection — Format Signatures|Signatures]] · [[#PHP Serialization Format|PHP Format]] · [[#Level 1 — Modifying Object Attributes|L1 Attributes]] · [[#Level 2 — Modifying Data Types|L2 Data Types]] · [[#Level 3 — Abusing Application Functionality|L3 App Func]] · [[#Level 4 — Arbitrary Object Injection (PHP)|L4 Object Injection]] · [[#Level 5 — Pre-built Gadget Chains|L5 Gadget Chains]] · [[#Level 6 — Custom Gadget Chain|L6 Custom Chain]] · [[#PHAR Deserialization — no `unserialize()` required|PHAR]] · [[#Tooling|Tooling]] · [[#Deserialization — Quick Decision Tree|Decision Tree]]
+**[Server-Side Attacks](#server-side-attacks)**
+- [SSRF](#ssrf--server-side-request-forgery) · [Path Traversal](#path-traversal--directory-traversal) · [File Upload](#file-upload-abuse) · [Deserialization](#insecure-deserialization) — [Mental Model](#mental-model--three-independent-levels-of-control) · [Magic Methods](#magic-methods--the-engine) · [Signatures](#detection--format-signatures) · [PHP Format](#php-serialization-format) · [L1 Attributes](#level-1--modifying-object-attributes) · [L2 Data Types](#level-2--modifying-data-types) · [L3 App Func](#level-3--abusing-application-functionality) · [L4 Object Injection](#level-4--arbitrary-object-injection-php) · [L5 Gadget Chains](#level-5--pre-built-gadget-chains) · [L6 Custom Chain](#level-6--custom-gadget-chain) · [PHAR](#phar-deserialization--no-unserialize-required) · [Tooling](#tooling-1) · [Decision Tree](#deserialization--quick-decision-tree)
 
-**[[#HTTP Request Smuggling|HTTP Request Smuggling]]**
-- [[#Core Mental Model — one connection, two opinions about where a request ends|Mental Model]] · [[#Burp Setup — do this before the first payload|Burp Setup]] · [[#Detection — timing first, it is free|Detection]] · [[#Which variant am I looking at? — the identification algorithm|Identify Variant]] · [[#CL.TE — anatomy|CL.TE]] · [[#TE.CL — anatomy|TE.CL]] · [[#CL.TE vs TE.CL — the root difference|CL.TE vs TE.CL]] · [[#TE.TE — obfuscating the Transfer-Encoding header|TE.TE]] · [[#Exploitation|Exploitation]] · [[#HTTP/2 — why modern stacks are still vulnerable|HTTP/2]] · [[#CL.0 — the single-server variant|CL.0]] · [[#Client-side desync|Client-side Desync]] · [[#Burp Extension — HTTP Request Smuggler|Burp Extension]] · [[#Diagnostics — why your lab is not solving|Diagnostics]] · [[#Severity — what is actually reportable|Severity]] · [[#HTTP Request Smuggling — Quick Decision Tree|Decision Tree]]
+**[HTTP Request Smuggling](#http-request-smuggling)**
+- [Mental Model](#core-mental-model--one-connection-two-opinions-about-where-a-request-ends) · [Burp Setup](#burp-setup--do-this-before-the-first-payload) · [Detection](#detection--timing-first-it-is-free) · [Identify Variant](#which-variant-am-i-looking-at--the-identification-algorithm) · [CL.TE](#clte--anatomy) · [TE.CL](#tecl--anatomy) · [CL.TE vs TE.CL](#clte-vs-tecl--the-root-difference) · [TE.TE](#tete--obfuscating-the-transfer-encoding-header) · [Exploitation](#exploitation) · [HTTP/2](#http2--why-modern-stacks-are-still-vulnerable) · [CL.0](#cl0--the-single-server-variant) · [Client-side Desync](#client-side-desync) · [Burp Extension](#burp-extension--http-request-smuggler) · [Diagnostics](#diagnostics--why-your-lab-is-not-solving) · [Severity](#severity--what-is-actually-reportable) · [Decision Tree](#http-request-smuggling--quick-decision-tree)
 
-**[[#Business Logic Vulnerabilities|Business Logic]]** · **[[#Information Disclosure|Information Disclosure]]** · **[[#Race Conditions|Race Conditions]]**
+**[Business Logic](#business-logic-vulnerabilities)** · **[Information Disclosure](#information-disclosure)** · **[Race Conditions](#race-conditions)**
 
 ---
 
@@ -158,10 +158,6 @@ Scanning:   learn to scan a SINGLE request / a SINGLE parameter fragment (not fu
 ```
 > Burp project file is submitted for review (up to a week after) — solve genuinely in Burp.
 
-
-Vulns
-
-![[Pasted image 20261204233049.png]]
 
 ---
 
